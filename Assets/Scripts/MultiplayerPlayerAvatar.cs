@@ -27,6 +27,12 @@ namespace Sprigen
         private float sendTimer;
         private Renderer[] cachedRenderers;
 
+        public void ConfigureLocalReferences(ARPlacementController placement, Transform cameraTransform)
+        {
+            arenaPlacement = placement;
+            localCamera = cameraTransform;
+        }
+
         private void Awake()
         {
             if (visualRoot == null) visualRoot = gameObject;
