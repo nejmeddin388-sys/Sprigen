@@ -69,7 +69,7 @@ namespace Sprigen
             if (!RequireManager()) return;
 
             gameModeManager.StartMultiplayer();
-            SetStatus("Multiplayer is selected. Online matchmaking is not connected yet.");
+            SetStatus("Multiplayer is selected. Create a room or join with a room code.");
             SetOnlyPanel(multiplayerInfoPanel);
         }
 
