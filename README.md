@@ -14,7 +14,7 @@ An Android augmented-reality laser-tag game prototype built with Unity.
 - `LaserShooter.cs` — camera raycast shooting; hits training targets and solo enemies.
 - `TrainingTarget.cs` — training target hit handling and score.
 - `SoloEnemy.cs` — simple enemy movement, attack cooldown, health, and defeat handling.
-- `SoloPlayerHealth.cs` — solo player health and game-over trigger.
+- `SoloPlayerHealth.cs` — player health with optional Slider, color-changing fill, damage flash, healing, and game-over trigger.
 - `SoloWaveManager.cs` — waits for AR arena placement, then spawns each Solo wave around the placed arena; handles score, HUD updates, and restart.
 
 **Important:** this repository is Unity starter source, not a finished APK. The scene, UI objects, AR setup, prefabs, gameplay content, and Android build still need to be assembled and tested in Unity. Solo is a basic prototype, not finished polished gameplay. Multiplayer still needs networking, lobby/room management, player synchronization, and hit validation.
@@ -31,7 +31,7 @@ An Android augmented-reality laser-tag game prototype built with Unity.
 9. Add a GameObject with `GameModeManager.cs` and assign its Training, Solo, and Multiplayer content roots.
 10. Add a GameObject with `MainMenuController.cs` and assign the menu panels and GameModeManager.
 11. Add a Solo scene object with `SoloWaveManager.cs`. Assign the `ARPlacementController`, enemy prefab, AR camera/player Transform, and optional Wave, Score, and Game Over UI fields. Keep `Require Arena Placement` enabled for the AR flow. Set `Spawn Radius` to fit inside the arena prefab. Create an enemy prefab with a Collider and `SoloEnemy.cs`.
-12. Add `SoloPlayerHealth.cs` to the AR camera or a player object and assign the optional health Text.
+12. Add `SoloPlayerHealth.cs` to the AR camera or a player object. Assign the optional health Text, Slider, Slider Fill Image, and a full-screen damage overlay CanvasGroup (use a red Image behind the HUD, set alpha to 0, and disable raycast blocking). Set Max Health and Starting Health in the Inspector.
 13. Connect the Solo Game Over panel's Restart button to `SoloWaveManager.RestartRun`.
 14. Add `LaserShooter.cs` to an appropriate scene object, assign the AR camera and optional LineRenderer, muzzle/impact effect prefabs, AudioSource, and sound clips; connect the on-screen fire button to `LaserShooter.Fire`. Configure the LineRenderer with a visible material and width.
 15. On the enemy prefab, optionally assign hit/defeat effect prefabs and an AudioSource with hit/defeat clips in `SoloEnemy`. Effects should be short-lived particle prefabs.
@@ -40,7 +40,7 @@ An Android augmented-reality laser-tag game prototype built with Unity.
 18. Select Android in Build Profiles (or Build Settings), switch platform, set the package name, then build an APK.
 
 ## Prototype notes
-- Arena placement requires AR Foundation plane detection; tap a detected horizontal plane to place the assigned prefab. Set `Allow Repositioning` to false to lock the first placement. Solo wave one waits until an arena has been placed, then enemies spawn around the arena pivot within the configured spawn radius.
+- The health HUD can work with only a Text, or with a Slider and Fill Image for a visual bar. The optional CanvasGroup briefly flashes when the player takes damage. `Heal(amount)` can be called by future medkit or bonus pickups.\n- Arena placement requires AR Foundation plane detection; tap a detected horizontal plane to place the assigned prefab. Set `Allow Repositioning` to false to lock the first placement. Solo wave one waits until an arena has been placed, then enemies spawn around the arena pivot within the configured spawn radius.
 - Enemy movement is deliberately simple and uses direct Transform movement, not NavMesh pathfinding.
 - Enemy spawn positions are placed around the player's current position. Ensure your scene has suitable floor/placement logic and colliders before testing.
 - The Solo prototype uses the AR camera as the default player target. Assign references explicitly in the Inspector where possible.
