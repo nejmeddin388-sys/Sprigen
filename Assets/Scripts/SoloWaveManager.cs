@@ -7,10 +7,15 @@ namespace Sprigen
     {
         public static SoloWaveManager Instance { get; private set; }
 
+        [Header("AR arena")]
+        [SerializeField] private ARPlacementController placementController;
+        [SerializeField] private bool requireArenaPlacement = true;
+        [SerializeField] private float spawnRadius = 3f;
+        [SerializeField] private float enemySpawnHeight = 0.1f;
+
         [Header("Spawn setup")]
         [SerializeField] private SoloEnemy enemyPrefab;
         [SerializeField] private Transform player;
-        [SerializeField] private float spawnRadius = 5f;
         [SerializeField] private int enemiesPerWave = 3;
         [SerializeField] private float delayBetweenWaves = 3f;
 
@@ -23,6 +28,7 @@ namespace Sprigen
         public int CurrentWave { get; private set; }
         private int aliveEnemies;
         private bool gameEnded;
+        private bool runStarted;
         private float nextWaveTimer = -1f;
 
         private void Awake()
@@ -39,16 +45,32 @@ namespace Sprigen
         {
             if (player == null && Camera.main != null)
                 player = Camera.main.transform;
-
+            if (placementController == null)
+                placementController = FindObjectOfType<ARPlacementController>();
             if (gameOverPanel != null) gameOverPanel.SetActive(false);
-            StartNextWave();
+            if (enemyPrefab == null)
+                Debug.LogError("SoloWaveManager: assign an enemy prefab.");
+            if (requireArenaPlacement && placementController == null)
+                Debug.LogError("SoloWaveManager: assign an ARPlacementController.");
             RefreshHud();
         }
 
         private void Update()
         {
-            if (gameEnded || nextWaveTimer < 0f) return;
+            if (gameEnded) return;
 
+            // Wait for the player to place the arena before starting wave one.
+            if (!runStarted)
+            {
+                if (!requireArenaPlacement || (placementController != null && placementController.IsArenaPlaced))
+                {
+                    runStarted = true;
+                    StartNextWave();
+                }
+                return;
+            }
+
+            if (nextWaveTimer < 0f) return;
             nextWaveTimer -= Time.deltaTime;
             if (nextWaveTimer <= 0f)
             {
@@ -59,12 +81,17 @@ namespace Sprigen
 
         private void StartNextWave()
         {
-            if (gameEnded || enemyPrefab == null || player == null)
+            if (gameEnded || enemyPrefab == null || player == null) return;
+
+            if (requireArenaPlacement &&
+                (placementController == null || !placementController.IsArenaPlaced))
             {
-                if (enemyPrefab == null)
-                    Debug.LogError("SoloWaveManager: assign an enemy prefab.");
+                runStarted = false;
                 return;
             }
+
+            Transform arena = placementController != null ? placementController.ArenaTransform : null;
+            Vector3 center = arena != null ? arena.position : player.position;
 
             CurrentWave++;
             int count = enemiesPerWave + (CurrentWave - 1);
@@ -72,22 +99,30 @@ namespace Sprigen
 
             for (int i = 0; i < count; i++)
             {
-                Vector2 circle = Random.insideUnitCircle.normalized * spawnRadius;
-                Vector3 position = player.position + new Vector3(circle.x, 0f, circle.y);
-                Instantiate(enemyPrefab, position, Quaternion.identity);
+                float angle = Random.Range(0f, Mathf.PI * 2f);
+                float distance = Random.Range(spawnRadius * 0.65f, spawnRadius);
+                Vector3 offset = new Vector3(Mathf.Cos(angle), 0f, Mathf.Sin(angle)) * distance;
+                Vector3 position = center + offset + Vector3.up * enemySpawnHeight;
+
+                Vector3 lookDirection = player.position - position;
+                lookDirection.y = 0f;
+                Quaternion rotation = lookDirection.sqrMagnitude > 0.001f
+                    ? Quaternion.LookRotation(lookDirection)
+                    : Quaternion.identity;
+
+                Instantiate(enemyPrefab, position, rotation);
             }
 
             RefreshHud();
+            Debug.Log("Sprigen Solo wave " + CurrentWave + " started.");
         }
 
         public void EnemyDefeated(int points)
         {
             if (gameEnded) return;
-
             aliveEnemies = Mathf.Max(0, aliveEnemies - 1);
             Score += Mathf.Max(0, points);
             RefreshHud();
-
             if (aliveEnemies == 0)
                 nextWaveTimer = delayBetweenWaves;
         }
@@ -112,14 +147,17 @@ namespace Sprigen
             aliveEnemies = 0;
             gameEnded = false;
             nextWaveTimer = -1f;
+            runStarted = false;
             if (gameOverPanel != null) gameOverPanel.SetActive(false);
 
-            SoloPlayerHealth health = player != null
-                ? player.GetComponentInParent<SoloPlayerHealth>()
-                : null;
+            SoloPlayerHealth health = player != null ? player.GetComponentInParent<SoloPlayerHealth>() : null;
             if (health != null) health.RestoreHealth();
 
-            StartNextWave();
+            if (!requireArenaPlacement || (placementController != null && placementController.IsArenaPlaced))
+            {
+                runStarted = true;
+                StartNextWave();
+            }
             RefreshHud();
         }
 
