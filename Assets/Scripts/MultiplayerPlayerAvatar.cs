@@ -41,6 +41,9 @@ namespace Sprigen
 
         public override void OnNetworkSpawn()
         {
+            if (arenaPlacement == null)
+                arenaPlacement = FindObjectOfType<ARPlacementController>();
+
             arenaLocalPosition.OnValueChanged += OnPoseChanged;
             arenaLocalYaw.OnValueChanged += OnYawChanged;
 
