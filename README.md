@@ -5,7 +5,7 @@ An Android augmented-reality laser-tag game prototype built with Unity.
 ## Game modes
 - **Training:** practice aiming and shooting at targets.
 - **Solo:** a basic wave-survival prototype with enemies that approach the camera/player, attack at close range, take laser damage, and award score.
-- **Multiplayer:** mode selection exists, but online rooms and synchronized gameplay are not connected yet.
+- **Multiplayer:** two-player room creation and join-by-code connection flow is implemented with Unity Relay + Netcode for GameObjects. Networked player avatars, shared AR arena state, and synchronized shooting/damage are still to be added.
 
 ## Current source
 - `GameModeManager.cs` — switches between the three game modes.
@@ -15,9 +15,9 @@ An Android augmented-reality laser-tag game prototype built with Unity.
 - `TrainingTarget.cs` — training target hit handling and score.
 - `SoloEnemy.cs` — simple enemy movement, attack cooldown, health, and defeat handling.
 - `SoloPlayerHealth.cs` — player health with optional Slider, color-changing fill, damage flash, healing, and game-over trigger.
-- `SoloWaveManager.cs` — waits for AR arena placement, then spawns each Solo wave around the placed arena; handles score, HUD updates, and restart.
+- `SoloWaveManager.cs` — waits for AR arena placement, then spawns each Solo wave around the placed arena; handles score, HUD updates, and restart.\n- `MultiplayerRoomManager.cs` — initializes Unity services, creates a Relay room and join code, joins by code, and leaves the session.
 
-**Important:** this repository is Unity starter source, not a finished APK. The scene, UI objects, AR setup, prefabs, gameplay content, and Android build still need to be assembled and tested in Unity. Solo is a basic prototype, not finished polished gameplay. Multiplayer still needs networking, lobby/room management, player synchronization, and hit validation.
+**Important:** this repository is Unity starter source, not a finished APK. The scene, UI objects, AR setup, prefabs, gameplay content, and Android build still need to be assembled and tested in Unity. Solo is a basic prototype, not finished polished gameplay. Multiplayer room connections use Unity Relay and Netcode for GameObjects, but player avatars, shared AR placement, synchronized shooting/damage, and authoritative hit validation are not implemented yet.
 
 ## Unity setup
 1. Install Unity Hub and a Unity Editor version compatible with the AR Foundation packages.
