@@ -57,6 +57,11 @@ namespace Sprigen
             {
                 endPoint = hit.point;
 
+                MultiplayerPlayerAvatar multiplayerPlayer =
+                    hit.collider.GetComponentInParent<MultiplayerPlayerAvatar>();
+                if (multiplayerPlayer != null && !multiplayerPlayer.IsOwner)
+                    multiplayerPlayer.RequestDamage(damage);
+
                 TrainingTarget trainingTarget = hit.collider.GetComponentInParent<TrainingTarget>();
                 if (trainingTarget != null)
                     trainingTarget.TakeHit(damage);
