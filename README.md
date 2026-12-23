@@ -8,7 +8,7 @@ An Android augmented-reality laser-tag game prototype built with Unity.
 - **Multiplayer:** mode selection exists, but online rooms and synchronized gameplay are not connected yet.
 
 ## Current source
-- `GameModeManager.cs` — switches between the three game modes.
+- `GameModeManager.cs` — switches between the three game modes.\n- `ARPlacementController.cs` — detects AR planes and lets the player place, reposition, or reset the arena with a screen tap.
 - `MainMenuController.cs` — main menu navigation and button callbacks.
 - `LaserShooter.cs` — camera raycast shooting; hits training targets and solo enemies.
 - `TrainingTarget.cs` — training target hit handling and score.
@@ -25,19 +25,19 @@ An Android augmented-reality laser-tag game prototype built with Unity.
 4. In Project Settings → XR Plug-in Management, enable ARCore for Android.
 5. Add an **AR Session** and **XR Origin (Mobile AR)** to your scene.
 6. Copy this repository's `Assets/Scripts/` folder into your Unity project's `Assets/Scripts/` folder.
-7. Create a Canvas and EventSystem. Add panels for Main Menu, Mode Selection, Settings, Multiplayer Info, and Solo Game Over.
-8. Add a GameObject with `GameModeManager.cs` and assign its Training, Solo, and Multiplayer content roots.
-9. Add a GameObject with `MainMenuController.cs` and assign the menu panels and GameModeManager.
-10. Add a Solo scene object with `SoloWaveManager.cs`. Create an enemy prefab with a Collider and `SoloEnemy.cs`; assign it to Enemy Prefab. Assign the AR camera/player Transform and optional Wave, Score, and Game Over UI fields.
-11. Add `SoloPlayerHealth.cs` to the AR camera or a player object and assign the optional health Text.
-12. Connect the Solo Game Over panel's Restart button to `SoloWaveManager.RestartRun`.
-13. Add `LaserShooter.cs` to an appropriate scene object, assign the AR camera, and connect the on-screen fire button to `LaserShooter.Fire`.
-14. For Training, add a Collider and `TrainingTarget.cs` to each target; add a `TrainingScore` component to a scene object.
-15. Connect menu buttons to the matching public methods in `MainMenuController`.
-16. Select Android in Build Profiles (or Build Settings), switch platform, set the package name, then build an APK.
+7. Add an `ARRaycastManager` and `ARPlaneManager` to the XR Origin. Add `ARPlacementController.cs` to a scene object, assign the raycast manager and an arena prefab, and ensure an EventSystem exists for UI touch detection. The arena prefab should contain the content you want placed in the real world.\n8. Create a Canvas and EventSystem. Add panels for Main Menu, Mode Selection, Settings, Multiplayer Info, and Solo Game Over.
+9. Add a GameObject with `GameModeManager.cs` and assign its Training, Solo, and Multiplayer content roots.
+10. Add a GameObject with `MainMenuController.cs` and assign the menu panels and GameModeManager.
+11. Add a Solo scene object with `SoloWaveManager.cs`. Create an enemy prefab with a Collider and `SoloEnemy.cs`; assign it to Enemy Prefab. Assign the AR camera/player Transform and optional Wave, Score, and Game Over UI fields.
+12. Add `SoloPlayerHealth.cs` to the AR camera or a player object and assign the optional health Text.
+13. Connect the Solo Game Over panel's Restart button to `SoloWaveManager.RestartRun`.
+14. Add `LaserShooter.cs` to an appropriate scene object, assign the AR camera, and connect the on-screen fire button to `LaserShooter.Fire`.
+15. For Training, add a Collider and `TrainingTarget.cs` to each target; add a `TrainingScore` component to a scene object.
+16. Connect menu buttons to the matching public methods in `MainMenuController`.
+17. Select Android in Build Profiles (or Build Settings), switch platform, set the package name, then build an APK.
 
 ## Prototype notes
-- Enemy movement is deliberately simple and uses direct Transform movement, not NavMesh pathfinding.
+- Arena placement requires AR Foundation plane detection; tap a detected horizontal plane to place the assigned prefab. Set `Allow Repositioning` to false to lock the first placement.\n- Enemy movement is deliberately simple and uses direct Transform movement, not NavMesh pathfinding.
 - Enemy spawn positions are placed around the player's current position. Ensure your scene has suitable floor/placement logic and colliders before testing.
 - The Solo prototype uses the AR camera as the default player target. Assign references explicitly in the Inspector where possible.
 - The menu controller manages existing UI panels; it does not create or visually style the Canvas.
