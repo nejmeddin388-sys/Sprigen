@@ -2,35 +2,49 @@
 
 An Android augmented-reality laser-tag game prototype built with Unity.
 
-## Planned modes
-- **Solo:** fight AI targets/bots.
+## Game modes
+- **Solo:** single-player mode (AI opponents/waves are still to be added).
 - **Training:** practice aiming and shooting at targets.
-- **Multiplayer:** online matches with friends.
+- **Multiplayer:** menu selection is implemented; online rooms and synchronized gameplay are not connected yet.
 
-## Current starter
-This repository contains the first Unity gameplay scripts:
-- mode selection (Solo / Training / Multiplayer)
-- raycast-based laser shooting
-- destructible training targets and score tracking
+## Current source
+- `GameModeManager.cs` — switches between the three game modes.
+- `MainMenuController.cs` — main menu navigation and button callbacks.
+- `LaserShooter.cs` — camera raycast shooting and optional laser-line effect.
+- `TrainingTarget.cs` — hit handling and basic training score.
 
-**Important:** this is starter source code, not a finished APK. The multiplayer mode is currently a mode placeholder; online networking, matchmaking, synchronized players/targets, and server authority still need to be implemented.
+**Important:** this repository is starter Unity source, not a finished APK. The scene, UI objects, AR setup, gameplay content, and Android build still need to be assembled in Unity. Multiplayer requires a networking service and implementation.
 
 ## Unity setup
-1. Install a Unity version that supports Android builds.
-2. Create a 3D (URP optional) Unity project.
-3. Install **AR Foundation** and the ARCore XR Plug-in using Package Manager.
-4. Add an AR Session and XR Origin (AR) to the scene, and configure ARCore in Project Settings.
-5. Copy the scripts from `Assets/Scripts/` into the matching folder in your Unity project.
-6. Add a camera reference to `LaserShooter`, put `TrainingTarget` on target objects with a Collider, and connect the UI buttons to `GameModeManager`.
-7. Build Settings → Android → Switch Platform, then build an APK.
+1. Install Unity Hub and a Unity Editor version compatible with the current AR Foundation packages.
+2. Create a 3D Unity project.
+3. In Package Manager, install **AR Foundation** and **Google ARCore XR Plug-in**.
+4. In Project Settings → XR Plug-in Management, enable ARCore for Android.
+5. Add an **AR Session** and **XR Origin (Mobile AR)** to your scene.
+6. Copy this repository's `Assets/Scripts/` folder into your Unity project's `Assets/Scripts/` folder.
+7. Create an EventSystem and a Canvas. Add four panels: MainMenu, ModeSelection, Settings, and MultiplayerInfo.
+8. Add an empty GameObject named `GameModeManager`, attach `GameModeManager.cs`, and assign the Training, Solo, and Multiplayer content roots if available.
+9. Add an empty GameObject named `MainMenuController`, attach `MainMenuController.cs`, and drag the four Canvas panels plus the GameModeManager into its Inspector fields.
+10. Connect Canvas Button **On Click** events:
+    - Main menu Play → `MainMenuController.OpenModeSelection`
+    - Main menu Settings → `MainMenuController.OpenSettings`
+    - Main menu Quit → `MainMenuController.QuitGame`
+    - Mode Training → `MainMenuController.StartTraining`
+    - Mode Solo → `MainMenuController.StartSolo`
+    - Mode Multiplayer → `MainMenuController.StartMultiplayer`
+    - Back buttons → `MainMenuController.ShowMainMenu` or `BackToModeSelection`, as appropriate
+    - Multiplayer info Close → `MainMenuController.CloseCurrentPanel`
+11. For training, add a Collider to each target and attach `TrainingTarget.cs`. Assign the AR camera to `LaserShooter` and connect a fire button to `LaserShooter.Fire`.
+12. In Build Profiles (or Build Settings), select Android, switch platform, set the package name, then build an APK.
 
-## First prototype controls
-- Connect a UI button to `LaserShooter.Fire` to shoot.
-- Connect mode buttons to `GameModeManager.StartTraining`, `StartSolo`, and `StartMultiplayer`.
-- Training targets award points when hit.
+## Notes
+- The menu controller manages existing UI panels; it does not automatically create or visually style the Canvas.
+- If the optional status Text is assigned, the menu displays mode and setup messages.
+- The Solo mode currently selects its content root only; AI behavior and waves remain to be implemented.
+- Multiplayer is a placeholder until networking, lobby/room management, player synchronization, and hit validation are added.
 
-## Roadmap
-1. Finish AR scene and target placement.
-2. Add solo bot behavior and waves.
-3. Add online multiplayer (lobby, rooms, player synchronization, hit validation).
-4. Add menus, sound, effects, settings, and Android performance testing.
+## Next development steps
+1. Build and test the AR scene and target placement on a real ARCore-supported Android phone.
+2. Implement solo bots and wave progression.
+3. Add online multiplayer using a networking solution.
+4. Improve UI art, sound, effects, settings, and Android performance.
