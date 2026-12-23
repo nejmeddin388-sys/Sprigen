@@ -74,6 +74,8 @@ namespace Sprigen
                 return;
             }
 
+            avatar.ConfigureLocalReferences(arenaPlacement, Camera.main != null ? Camera.main.transform : null);
+
             var networkObject = instance.GetComponent<NetworkObject>();
             if (networkObject == null)
             {
