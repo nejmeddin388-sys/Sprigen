@@ -1,5 +1,6 @@
 using Unity.Netcode;
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace Sprigen
 {
@@ -16,6 +17,19 @@ namespace Sprigen
         [SerializeField] private GameObject visualRoot;
         [SerializeField] private float sendRate = 15f;
         [SerializeField] private Vector3 cameraForwardOffset = new Vector3(0f, 0f, 1.5f);
+        [Header("Multiplayer combat HUD")]
+        [SerializeField] private int startingHealth = 100;
+        [SerializeField] private Text healthLabel;
+        [SerializeField] private Text scoreLabel;
+        [SerializeField] private Slider healthSlider;
+
+        private readonly NetworkVariable<int> health =
+            new NetworkVariable<int>(100, NetworkVariableReadPermission.Everyone,
+                NetworkVariableWritePermission.Server);
+        private readonly NetworkVariable<int> score =
+            new NetworkVariable<int>(0, NetworkVariableReadPermission.Everyone,
+                NetworkVariableWritePermission.Server);
+        private bool defeated;
 
         private readonly NetworkVariable<Vector3> arenaLocalPosition =
             new NetworkVariable<Vector3>(Vector3.zero, NetworkVariableReadPermission.Everyone,
@@ -44,7 +58,12 @@ namespace Sprigen
             if (arenaPlacement == null)
                 arenaPlacement = FindObjectOfType<ARPlacementController>();
 
-            arenaLocalPosition.OnValueChanged += OnPoseChanged;
+            if (IsServer)
+                health.Value = Mathf.Max(1, startingHealth);
+
+            health.OnValueChanged += OnHealthChanged;
+            score.OnValueChanged += OnScoreChanged;
+            arenaLocalPosition.OnValueChanged += OnPoseChanged;\n            RefreshCombatHud();
             arenaLocalYaw.OnValueChanged += OnYawChanged;
 
             if (IsOwner)
@@ -64,12 +83,72 @@ namespace Sprigen
 
         public override void OnNetworkDespawn()
         {
+            health.OnValueChanged -= OnHealthChanged;
+            score.OnValueChanged -= OnScoreChanged;
             arenaLocalPosition.OnValueChanged -= OnPoseChanged;
             arenaLocalYaw.OnValueChanged -= OnYawChanged;
         }
 
+        public int CurrentHealth => health.Value;
+        public int CurrentScore => score.Value;
+
+        /// <summary>Call on the hit avatar; the server applies health and score changes.</summary>
+        public void RequestDamage(int amount)
+        {
+            if (!IsSpawned || amount <= 0) return;
+            ApplyDamageServerRpc(amount);
+        }
+
+        [ServerRpc(RequireOwnership = false)]
+        private void ApplyDamageServerRpc(int amount, ServerRpcParams rpcParams = default)
+        {
+            if (amount <= 0 || health.Value <= 0) return;
+
+            ulong attackerId = rpcParams.Receive.SenderClientId;
+            if (attackerId == OwnerClientId) return; // No self-damage.
+
+            health.Value = Mathf.Max(0, health.Value - Mathf.Clamp(amount, 1, 25));
+
+            if (health.Value == 0 && !defeated)
+            {
+                defeated = true;
+                if (NetworkManager.Singleton != null &&
+                    NetworkManager.Singleton.ConnectedClients.TryGetValue(attackerId, out var attacker) &&
+                    attacker.PlayerObject != null)
+                {
+                    var attackerAvatar = attacker.PlayerObject.GetComponent<MultiplayerPlayerAvatar>();
+                    if (attackerAvatar != null)
+                        attackerAvatar.AddScoreServer(1);
+                }
+            }
+        }
+
+        private void AddScoreServer(int points)
+        {
+            if (IsServer && points > 0)
+                score.Value += points;
+        }
+
+        private void OnHealthChanged(int previous, int current) => RefreshCombatHud();
+        private void OnScoreChanged(int previous, int current) => RefreshCombatHud();
+
+        private void RefreshCombatHud()
+        {
+            if (healthLabel != null)
+                healthLabel.text = "HP: " + health.Value;
+            if (scoreLabel != null)
+                scoreLabel.text = "Score: " + score.Value;
+            if (healthSlider != null)
+            {
+                healthSlider.minValue = 0;
+                healthSlider.maxValue = Mathf.Max(1, startingHealth);
+                healthSlider.value = health.Value;
+            }
+        }
+
         private void Update()
         {
+            RefreshCombatHud();
             if (IsOwner)
             {
                 sendTimer -= Time.deltaTime;
