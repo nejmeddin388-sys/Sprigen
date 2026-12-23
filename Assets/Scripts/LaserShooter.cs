@@ -23,8 +23,7 @@ namespace Sprigen
 
         private void Update()
         {
-            if (laserLine == null || !laserLine.enabled)
-                return;
+            if (laserLine == null || !laserLine.enabled) return;
 
             beamTimer -= Time.deltaTime;
             if (beamTimer <= 0f)
@@ -48,9 +47,13 @@ namespace Sprigen
             {
                 endPoint = hit.point;
 
-                TrainingTarget target = hit.collider.GetComponentInParent<TrainingTarget>();
-                if (target != null)
-                    target.TakeHit(damage);
+                TrainingTarget trainingTarget = hit.collider.GetComponentInParent<TrainingTarget>();
+                if (trainingTarget != null)
+                    trainingTarget.TakeHit(damage);
+
+                SoloEnemy soloEnemy = hit.collider.GetComponentInParent<SoloEnemy>();
+                if (soloEnemy != null)
+                    soloEnemy.TakeHit(damage);
             }
 
             if (laserLine != null)
