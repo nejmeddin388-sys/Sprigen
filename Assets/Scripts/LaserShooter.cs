@@ -9,6 +9,12 @@ namespace Sprigen
         [SerializeField] private int damage = 1;
         [SerializeField] private LineRenderer laserLine;
         [SerializeField] private float beamDuration = 0.08f;
+        [Header("Shot effects")]
+        [SerializeField] private GameObject muzzleEffectPrefab;
+        [SerializeField] private GameObject impactEffectPrefab;
+        [SerializeField] private AudioSource audioSource;
+        [SerializeField] private AudioClip shotSound;
+        [SerializeField] private AudioClip impactSound;
 
         private float beamTimer;
 
@@ -43,6 +49,10 @@ namespace Sprigen
             Vector3 direction = aimCamera.transform.forward;
             Vector3 endPoint = origin + direction * range;
 
+            PlayEffect(muzzleEffectPrefab, origin + direction * 0.25f, aimCamera.transform.rotation);
+            if (shotSound != null && audioSource != null)
+                audioSource.PlayOneShot(shotSound);
+
             if (Physics.Raycast(origin, direction, out RaycastHit hit, range))
             {
                 endPoint = hit.point;
@@ -54,6 +64,10 @@ namespace Sprigen
                 SoloEnemy soloEnemy = hit.collider.GetComponentInParent<SoloEnemy>();
                 if (soloEnemy != null)
                     soloEnemy.TakeHit(damage);
+
+                PlayEffect(impactEffectPrefab, hit.point, Quaternion.LookRotation(hit.normal));
+                if (impactSound != null && audioSource != null)
+                    audioSource.PlayOneShot(impactSound);
             }
 
             if (laserLine != null)
@@ -64,6 +78,13 @@ namespace Sprigen
                 laserLine.enabled = true;
                 beamTimer = beamDuration;
             }
+        }
+
+        private static void PlayEffect(GameObject prefab, Vector3 position, Quaternion rotation)
+        {
+            if (prefab == null) return;
+            GameObject effect = Instantiate(prefab, position, rotation);
+            Destroy(effect, 4f);
         }
     }
 }
