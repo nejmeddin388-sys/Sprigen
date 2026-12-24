@@ -7,7 +7,7 @@ const weapons=[{name:'PULSE',damage:1,capacity:30,cooldown:450},{name:'RAPID',da
 function setStatus(s){$('status').textContent=s}
 function initScene(){
  if(renderer)return;
- scene=new THREE.Scene();scene.background=new THREE.Color(0x07111f);
+ scene=new THREE.Scene();scene.background=null;
  camera=new THREE.PerspectiveCamera(70,innerWidth/innerHeight,.01,100);camera.position.set(0,1.6,4);
  renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(innerWidth,innerHeight);renderer.xr.enabled=true;renderer.setClearColor(0x07111f,preview?1:0);
  document.body.appendChild(renderer.domElement);
