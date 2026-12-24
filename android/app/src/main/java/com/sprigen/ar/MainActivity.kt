@@ -6,6 +6,10 @@ import android.app.AlertDialog
 import android.content.pm.PackageManager
 import android.graphics.SurfaceTexture
 import android.hardware.Camera
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
 import android.opengl.GLES11Ext
 import android.opengl.GLES20
 import android.opengl.GLSurfaceView
@@ -34,11 +38,13 @@ import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
 import kotlin.math.cos
 import kotlin.math.sin
+import kotlin.math.atan2
+import kotlin.math.abs
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
 
-class MainActivity : Activity(), GLSurfaceView.Renderer {
-    private data class Target(val x: Float, val y: Float, val phase: Float)
+class MainActivity : Activity(), GLSurfaceView.Renderer, SensorEventListener {
+    private data class Target(var azimuth: Float, var elevation: Float, var azimuthSpeed: Float, var elevationSpeed: Float, val phase: Float)
     private lateinit var gl: GLSurfaceView
     private lateinit var status: TextView
     private lateinit var scoreView: TextView
@@ -61,6 +67,13 @@ class MainActivity : Activity(), GLSurfaceView.Renderer {
     private var hits = 0
     private var ammo = 8
     private var streak = 0
+    private lateinit var sensorManager: SensorManager
+    private var rotationSensor: Sensor? = null
+    @Volatile private var phoneYaw = 0f
+    @Volatile private var phonePitch = 0f
+    private var lastDroneUpdate = 0L
+    private val horizontalHalfFov = 0.72f
+    private val verticalHalfFov = 0.43f
     private val taps = java.util.concurrent.ConcurrentLinkedQueue<Pair<Float, Float>>()
     private val targets = mutableListOf<Target>()
     private val quad = floatArrayOf(-1f,-1f, 1f,-1f, -1f,1f, 1f,1f)
@@ -78,6 +91,8 @@ class MainActivity : Activity(), GLSurfaceView.Renderer {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        sensorManager = getSystemService(SENSOR_SERVICE) as SensorManager
+        rotationSensor = sensorManager.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR)
         window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
         val root = FrameLayout(this)
         gl = GLSurfaceView(this).apply {
@@ -237,16 +252,61 @@ class MainActivity : Activity(), GLSurfaceView.Renderer {
     }
 
     private fun spawnTargets(count: Int) {
+        // Store drone directions in world angles, not fixed screen coordinates.
         val spots = listOf(
-            Pair(-0.58f, 0.36f), Pair(-0.18f, 0.48f), Pair(0.28f, 0.36f), Pair(0.62f, 0.48f),
-            Pair(-0.48f, -0.18f), Pair(0.05f, -0.12f), Pair(0.52f, -0.22f), Pair(0.0f, 0.62f)
+            Pair(-0.48f, 0.22f), Pair(-0.16f, 0.30f), Pair(0.20f, 0.22f), Pair(0.48f, 0.30f),
+            Pair(-0.38f, -0.16f), Pair(0.04f, -0.12f), Pair(0.38f, -0.18f), Pair(0.0f, 0.38f)
         )
         repeat(count.coerceAtMost(spots.size)) { i ->
             val p = spots[(i + wave - 1) % spots.size]
-            targets.add(Target(p.first, p.second, i * 1.7f + wave))
+            val speed = if (mode == "SOLO") 0.10f else 0.055f
+            targets.add(Target(
+                phoneYaw + p.first,
+                phonePitch + p.second,
+                (if (i % 2 == 0) 1f else -1f) * speed * (0.65f + (i % 3) * 0.25f),
+                (if (i % 3 == 0) -1f else 1f) * speed * 0.35f,
+                i * 1.7f + wave
+            ))
         }
+        lastDroneUpdate = System.nanoTime()
         updateTargetsLabel()
     }
+
+    private fun wrapAngle(value: Float): Float {
+        var a = value
+        while (a > Math.PI) a -= (2f * Math.PI).toFloat()
+        while (a < -Math.PI) a += (2f * Math.PI).toFloat()
+        return a
+    }
+
+    private fun targetScreenPosition(target: Target, now: Long): Pair<Float, Float>? {
+        val dt = ((now - lastDroneUpdate).coerceAtLeast(0L) / 1_000_000_000f).coerceAtMost(0.05f)
+        if (dt > 0f) {
+            target.azimuth += target.azimuthSpeed * dt
+            target.elevation += target.elevationSpeed * dt
+            if (abs(wrapAngle(target.azimuth - phoneYaw)) > 1.05f) target.azimuthSpeed *= -1f
+            if (abs(target.elevation - phonePitch) > 0.62f) target.elevationSpeed *= -1f
+        }
+        val dx = wrapAngle(target.azimuth - phoneYaw)
+        val dy = target.elevation - phonePitch
+        val x = -dx / horizontalHalfFov
+        val y = dy / verticalHalfFov
+        if (x !in -1.15f..1.15f || y !in -1.15f..1.15f) return null
+        return Pair(x, y)
+    }
+
+    override fun onSensorChanged(event: SensorEvent) {
+        if (event.sensor.type != Sensor.TYPE_ROTATION_VECTOR) return
+        val matrix = FloatArray(9)
+        val orientation = FloatArray(3)
+        SensorManager.getRotationMatrixFromVector(matrix, event.values)
+        SensorManager.getOrientation(matrix, orientation)
+        phoneYaw = orientation[0]
+        phonePitch = orientation[1]
+    }
+
+    override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
+
 
     private fun updateTargetsLabel() {
         targetsView.text = "TARGETS ${targets.size} • WAVE $wave • SHOTS $shots"
@@ -255,12 +315,14 @@ class MainActivity : Activity(), GLSurfaceView.Renderer {
     override fun onResume() {
         super.onResume()
         gl.onResume()
+        rotationSensor?.let { sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME) }
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
             gl.queueEvent { openCamera() }
         }
     }
 
     override fun onPause() {
+        sensorManager.unregisterListener(this)
         gl.queueEvent { closeCamera() }
         gl.onPause()
         super.onPause()
@@ -344,11 +406,22 @@ class MainActivity : Activity(), GLSurfaceView.Renderer {
         GLES20.glEnable(GLES20.GL_BLEND)
         GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
         val now = System.nanoTime()
+        val droneDt = if (lastDroneUpdate == 0L) 0f else ((now - lastDroneUpdate).coerceAtLeast(0L) / 1_000_000_000f).coerceAtMost(0.05f)
+        lastDroneUpdate = now
         targets.forEach { target ->
+            target.azimuth += target.azimuthSpeed * droneDt
+            target.elevation += target.elevationSpeed * droneDt
+            if (abs(wrapAngle(target.azimuth - phoneYaw)) > 1.05f) target.azimuthSpeed *= -1f
+            if (abs(target.elevation - phonePitch) > 0.62f) target.elevationSpeed *= -1f
+            val screen = targetScreenPositionNoUpdate(target) ?: return@forEach
             val pulse = 0.012f * sin(now / 250000000.0 + target.phase).toFloat()
-            drawRing(target.x, target.y, 0.075f + pulse, 0.02f, 0.95f, 1f, 1f, 5f)
-            drawRing(target.x, target.y, 0.035f, 1f, 0.78f, 0.1f, 1f, 3f)
-            drawRing(target.x, target.y, 0.012f, 1f, 1f, 1f, 1f, 2f)
+            drawRing(screen.first, screen.second, 0.075f + pulse, 0.02f, 0.95f, 1f, 1f, 5f)
+            drawRing(screen.first, screen.second, 0.035f, 1f, 0.78f, 0.1f, 1f, 3f)
+            drawRing(screen.first, screen.second, 0.012f, 1f, 1f, 1f, 1f, 2f)
+            // Tiny side fins make the glowing drone target read as a flying craft.
+            drawLines(floatArrayOf(screen.first-0.11f,screen.second, screen.first-0.07f,screen.second+0.018f,
+                screen.first+0.07f,screen.second+0.018f, screen.first+0.11f,screen.second),
+                GLES20.GL_LINES, 0.15f,0.85f,1f,0.9f,3f)
         }
         drawLines(floatArrayOf(-0.025f,0f, 0.025f,0f, 0f,-0.04f, 0f,0.04f), GLES20.GL_LINES, 1f,1f,1f,0.8f,2f)
         if (System.nanoTime() < laserUntil) drawLines(floatArrayOf(0f,-0.82f,laserX,laserY), GLES20.GL_LINES, 1f,0.08f,0.04f,1f,5f)
@@ -361,8 +434,11 @@ class MainActivity : Activity(), GLSurfaceView.Renderer {
             ammo--; shots++
             ammoView.post { ammoView.text = "AMMO $ammo / 8" }
             val index = targets.indexOfFirst { t ->
-                val dx = x - t.x; val dy = y - t.y
-                dx*dx + dy*dy < 0.105f * 0.105f
+                val p = targetScreenPositionNoUpdate(t)
+                if (p == null) false else {
+                    val dx = x - p.first; val dy = y - p.second
+                    dx*dx + dy*dy < 0.105f * 0.105f
+                }
             }
             if (index >= 0) {
                 targets.removeAt(index); hits++; streak++
@@ -384,6 +460,15 @@ class MainActivity : Activity(), GLSurfaceView.Renderer {
     }
 
     private fun updateTargetsLabelSafe() { targetsView.post { updateTargetsLabel() } }
+
+    private fun targetScreenPositionNoUpdate(target: Target): Pair<Float, Float>? {
+        val dx = wrapAngle(target.azimuth - phoneYaw)
+        val dy = target.elevation - phonePitch
+        val x = -dx / horizontalHalfFov
+        val y = dy / verticalHalfFov
+        if (x !in -1.15f..1.15f || y !in -1.15f..1.15f) return null
+        return Pair(x, y)
+    }
 
     private fun drawCamera() {
         if (textureId < 0 || cameraProgram == 0) return
