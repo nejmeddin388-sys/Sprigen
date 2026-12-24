@@ -414,14 +414,8 @@ class MainActivity : Activity(), GLSurfaceView.Renderer, SensorEventListener {
             if (abs(wrapAngle(target.azimuth - phoneYaw)) > 1.05f) target.azimuthSpeed *= -1f
             if (abs(target.elevation - phonePitch) > 0.62f) target.elevationSpeed *= -1f
             val screen = targetScreenPositionNoUpdate(target) ?: return@forEach
-            val pulse = 0.012f * sin(now / 250000000.0 + target.phase).toFloat()
-            drawRing(screen.first, screen.second, 0.075f + pulse, 0.02f, 0.95f, 1f, 1f, 5f)
-            drawRing(screen.first, screen.second, 0.035f, 1f, 0.78f, 0.1f, 1f, 3f)
-            drawRing(screen.first, screen.second, 0.012f, 1f, 1f, 1f, 1f, 2f)
-            // Tiny side fins make the glowing drone target read as a flying craft.
-            drawLines(floatArrayOf(screen.first-0.11f,screen.second, screen.first-0.07f,screen.second+0.018f,
-                screen.first+0.07f,screen.second+0.018f, screen.first+0.11f,screen.second),
-                GLES20.GL_LINES, 0.15f,0.85f,1f,0.9f,3f)
+            val hover = 0.006f * sin(now / 180000000.0 + target.phase).toFloat()
+            drawDrone(screen.first, screen.second + hover, 1f, target.phase, now)
         }
         drawLines(floatArrayOf(-0.025f,0f, 0.025f,0f, 0f,-0.04f, 0f,0.04f), GLES20.GL_LINES, 1f,1f,1f,0.8f,2f)
         if (System.nanoTime() < laserUntil) drawLines(floatArrayOf(0f,-0.82f,laserX,laserY), GLES20.GL_LINES, 1f,0.08f,0.04f,1f,5f)
@@ -482,6 +476,46 @@ class MainActivity : Activity(), GLSurfaceView.Renderer, SensorEventListener {
         GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES,textureId)
         GLES20.glUniform1i(cameraTexture,0)
         GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP,0,4)
+    }
+
+    // Draw a recognizable quadcopter drone: four rotors, arms, central body and status lights.
+    private fun drawDrone(cx: Float, cy: Float, scale: Float, phase: Float, now: Long) {
+        val arm = 0.075f * scale
+        val rotor = 0.027f * scale
+        val spin = (now / 65000000.0 + phase).toFloat()
+        val points = arrayOf(
+            Pair(cx - arm, cy + arm * 0.72f),
+            Pair(cx + arm, cy + arm * 0.72f),
+            Pair(cx - arm, cy - arm * 0.72f),
+            Pair(cx + arm, cy - arm * 0.72f)
+        )
+        // Four arms connect the central chassis to the motor pods.
+        points.forEach { p ->
+            drawLines(floatArrayOf(cx, cy, p.first, p.second), GLES20.GL_LINES, 0.10f, 0.88f, 1f, 1f, 5f)
+        }
+        // Motor pods and spinning propeller blades.
+        points.forEachIndexed { i, p ->
+            drawRing(p.first, p.second, rotor, 0.05f, 0.95f, 1f, 1f, 3f)
+            val a = spin + i * 0.7f
+            val dx = cos(a.toDouble()).toFloat() * rotor * 0.82f
+            val dy = sin(a.toDouble()).toFloat() * rotor * 0.82f
+            drawLines(floatArrayOf(p.first - dx, p.second - dy, p.first + dx, p.second + dy),
+                GLES20.GL_LINES, 1f, 0.82f, 0.18f, 1f, 3f)
+        }
+        // Solid diamond-shaped center housing.
+        drawLines(floatArrayOf(cx, cy + 0.034f * scale,
+            cx + 0.043f * scale, cy,
+            cx, cy - 0.034f * scale,
+            cx - 0.043f * scale, cy),
+            GLES20.GL_TRIANGLE_FAN, 0.04f, 0.30f, 0.48f, 1f, 1f)
+        drawLines(floatArrayOf(cx, cy + 0.034f * scale,
+            cx + 0.043f * scale, cy,
+            cx, cy - 0.034f * scale,
+            cx - 0.043f * scale, cy,
+            cx, cy + 0.034f * scale),
+            GLES20.GL_LINE_LOOP, 0.35f, 0.96f, 1f, 1f, 2.5f)
+        // Front camera / headlight.
+        drawRing(cx, cy + 0.012f * scale, 0.009f * scale, 1f, 0.92f, 0.28f, 1f, 3f)
     }
 
     private fun drawRing(cx: Float, cy: Float, radius: Float, r: Float, g: Float, b: Float, a: Float, width: Float) {
