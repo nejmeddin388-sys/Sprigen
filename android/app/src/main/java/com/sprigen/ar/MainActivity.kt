@@ -181,6 +181,122 @@ class MainActivity : Activity(), GLSurfaceView.Renderer {
         }
     }
 
+
+    private fun showMultiplayerSetup() {
+        val layout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(28, 12, 28, 4)
+        }
+        val urlInput = EditText(this).apply {
+            hint = "Firebase Realtime Database URL"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+            setSingleLine(true)
+            setText(getPreferences(MODE_PRIVATE).getString("firebase_url", ""))
+        }
+        val roomInput = EditText(this).apply {
+            hint = "Room code (e.g. ROOM7)"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
+            setSingleLine(true)
+        }
+        val nameInput = EditText(this).apply {
+            hint = "Player name"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_WORDS
+            setSingleLine(true)
+            setText(getPreferences(MODE_PRIVATE).getString("player_name", "Player"))
+        }
+        layout.addView(urlInput)
+        layout.addView(roomInput)
+        layout.addView(nameInput)
+        AlertDialog.Builder(this)
+            .setTitle("Join a multiplayer room")
+            .setMessage("Both phones use the same Firebase database URL and room code.")
+            .setView(layout)
+            .setNegativeButton("CANCEL", null)
+            .setPositiveButton("JOIN") { _, _ ->
+                val url = urlInput.text.toString().trim().trimEnd('/')
+                val room = roomInput.text.toString().trim().uppercase().filter { it.isLetterOrDigit() || it == '-' || it == '_' }
+                val name = nameInput.text.toString().trim().ifBlank { "Player" }.take(18)
+                if (!url.startsWith("https://") || room.isBlank()) {
+                    status.text = "Enter a valid HTTPS database URL and room code"
+                } else {
+                    getPreferences(MODE_PRIVATE).edit()
+                        .putString("firebase_url", url)
+                        .putString("player_name", name).apply()
+                    startMultiplayer(url, room, name)
+                }
+            }.show()
+    }
+
+    private fun startMultiplayer(url: String, room: String, name: String) {
+        multiplayerTask?.cancel(true)
+        multiplayerUrl = url
+        multiplayerRoom = room
+        mode = "MULTI"
+        resetGame()
+        status.text = "Connecting to room " + room + "..."
+        multiplayerTask = networkExecutor.scheduleAtFixedRate({
+            syncMultiplayer(name)
+        }, 0, 2, TimeUnit.SECONDS)
+    }
+
+    private fun syncMultiplayer(name: String) {
+        try {
+            val roomPath = "/rooms/" + URLEncoder.encode(multiplayerRoom, "UTF-8") + "/players"
+            val root = multiplayerUrl.trimEnd('/')
+            val playersUrl = URL(root + roomPath + ".json")
+            val get = playersUrl.openConnection() as HttpURLConnection
+            get.requestMethod = "GET"
+            get.connectTimeout = 5000
+            get.readTimeout = 5000
+            val existing = get.inputStream.bufferedReader().use { it.readText() }
+            get.disconnect()
+
+            val now = System.currentTimeMillis()
+            val players = if (existing == "null" || existing.isBlank()) JSONObject() else JSONObject(existing)
+            var count = 0
+            var bestOpponent = 0
+            val keys = players.keys()
+            while (keys.hasNext()) {
+                val key = keys.next()
+                val p = players.optJSONObject(key) ?: continue
+                if (now - p.optLong("updatedAt", 0L) < 15000L) {
+                    count++
+                    if (key != playerId) bestOpponent = maxOf(bestOpponent, p.optInt("score", 0))
+                }
+            }
+
+            val player = JSONObject()
+                .put("name", name)
+                .put("score", score)
+                .put("hits", hits)
+                .put("mode", "MULTI")
+                .put("updatedAt", now)
+            val write = URL(root + roomPath + "/" + playerId + ".json").openConnection() as HttpURLConnection
+            write.requestMethod = "PUT"
+            write.doOutput = true
+            write.connectTimeout = 5000
+            write.readTimeout = 5000
+            write.setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            write.outputStream.use { it.write(player.toString().toByteArray(Charsets.UTF_8)) }
+            write.inputStream.close()
+            write.disconnect()
+
+            remotePlayers = count
+            opponentScore = bestOpponent
+            runOnUiThread {
+                if (mode == "MULTI") {
+                    targetsView.text = "ROOM " + multiplayerRoom + " • PLAYERS " + remotePlayers
+                    scoreView.text = "YOU " + score + "  •  OPPONENT " + opponentScore
+                    status.text = if (remotePlayers > 1) "MULTIPLAYER CONNECTED • Hit targets to score" else "ROOM READY • Waiting for another player"
+                }
+            }
+        } catch (e: Exception) {
+            runOnUiThread {
+                if (mode == "MULTI") status.text = "ROOM CONNECTION ERROR • Check URL and database rules"
+            }
+        }
+    }
+
     private fun resetGame() {
         targets.forEach { if (it.anchor.trackingState != TrackingState.STOPPED) it.anchor.detach() }
         targets.clear()
@@ -228,6 +344,8 @@ class MainActivity : Activity(), GLSurfaceView.Renderer {
     }
 
     override fun onDestroy() {
+        multiplayerTask?.cancel(true)
+        networkExecutor.shutdownNow()
         targets.forEach { it.anchor.detach() }
         session?.close()
         session = null
