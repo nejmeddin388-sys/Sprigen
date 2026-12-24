@@ -67,3 +67,16 @@ An Android augmented-reality laser-tag game prototype built with Unity.
 The server now applies basic checks before accepting avatar damage: the sender must be a connected player with a live avatar, self-damage is rejected, hits beyond the configured maximum distance are rejected, and each attacker is rate-limited by a minimum hit interval. Tune `maximumHitDistance` and `minimumHitInterval` on the player avatar prefab in the Unity Inspector. This is only a starter safeguard: the server does not yet verify the actual camera ray, line of sight, or weapon aim, so it is not cheat-proof.
 
 Remote multiplayer avatars also interpolate their received position and rotation to reduce visible snapping. Adjust `remotePoseSmoothTime` on the player avatar prefab if movement feels too floaty or too abrupt.
+
+
+## WebAR version (no Unity required)
+
+A browser-based prototype is being developed in `web/`. It uses Three.js and the WebXR immersive-ar API, so it can run on supported Android phones from a secure HTTPS origin. It includes a Training mode, a basic Solo wave mode, selectable laser weapons, ammo/reload, score, health, and a 3D preview fallback.
+
+### Try it
+1. Open the repository's **Actions** tab and check the **Deploy Sprigen WebAR** workflow.
+2. After the workflow succeeds, open **Settings → Pages** and confirm the site is published by GitHub Actions.
+3. Open the published Pages URL in Chrome on an ARCore-compatible Android phone.
+4. Allow camera/AR access and choose Training or Solo. If immersive AR is unavailable, use 3D Preview.
+
+The first WebAR commit is an early playable prototype, not a finished game. It has not yet been tested on a physical Android phone. Multiplayer, shared AR anchors, reliable plane placement, and server-authoritative hits are not implemented in this browser version yet. The earlier Unity C# source remains in `Assets/Scripts` as a separate prototype.
