@@ -31,6 +31,7 @@ function resetGame(m){
 }
 function refreshAmmo(){$('ammo').textContent=ammo+' / '+reserve;$('weapon').textContent=weapons[weaponIndex].name}
 function shoot(){
+ if(!arenaPlaced){$('message').textContent='PLACE THE ARENA FIRST';return}
  const now=performance.now(),w=weapons[weaponIndex];if(now-lastShot<w.cooldown)return;lastShot=now;
  if(ammo<=0){$('message').textContent='RELOAD!';return}ammo--;refreshAmmo();
  const ray=new THREE.Raycaster();ray.setFromCamera(new THREE.Vector2(0,0),camera);
@@ -40,8 +41,9 @@ function shoot(){
  if(mode==='solo'&&targets.length===0){wave++;$('wave').textContent=wave;for(let i=0;i<Math.min(4+wave,10);i++)makeTarget(-2.5-Math.random()*4);$('message').textContent='WAVE '+wave}
 }
 function reload(){const w=weapons[weaponIndex],n=Math.min(w.capacity-ammo,reserve);ammo+=n;reserve-=n;refreshAmmo();$('message').textContent=n?'RELOADED':'NO AMMO'}
-function tick(){
+function tick(time,frame){
  if(!renderer)return;
+ if(frame&&hitTestSource&&viewerSpace&&!arenaPlaced){const hits=frame.getHitTestResults(hitTestSource);if(hits.length){const pose=hits[0].getPose(renderer.xr.getReferenceSpace());if(pose){reticle.visible=true;reticle.matrix.fromArray(pose.transform.matrix);}}else reticle.visible=false;}
  if(mode==='solo'&&!preview&&arenaPlaced){for(const t of targets){t.position.z+=.0007;if(t.position.z>camera.position.z-1.1){health-=5;t.position.z=-4-Math.random()*3;$('health').textContent=health;if(health<=0){mode='over';$('message').textContent='GAME OVER — SCORE '+score;setStatus('GAME OVER')}}}}
  renderer.render(scene,camera);
 }
