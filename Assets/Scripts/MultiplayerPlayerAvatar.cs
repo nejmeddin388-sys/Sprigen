@@ -36,6 +36,9 @@ namespace Sprigen
             new NetworkVariable<int>(0, NetworkVariableReadPermission.Everyone,
                 NetworkVariableWritePermission.Server);
         private bool defeated;
+        [Header("Player skins")]
+        [SerializeField] private GameObject[] skinVisuals;
+        private readonly NetworkVariable<int> selectedSkin = new NetworkVariable<int>(0, NetworkVariableReadPermission.Everyone, NetworkVariableWritePermission.Server);
 
         private readonly NetworkVariable<Vector3> arenaLocalPosition =
             new NetworkVariable<Vector3>(Vector3.zero, NetworkVariableReadPermission.Everyone,
@@ -68,11 +71,14 @@ namespace Sprigen
             if (IsServer)
                 health.Value = Mathf.Max(1, startingHealth);
 
-            selectedSkin.OnValueChanged += OnSkinChanged;\n            health.OnValueChanged += OnHealthChanged;
+            selectedSkin.OnValueChanged += OnSkinChanged;
+            health.OnValueChanged += OnHealthChanged;
             score.OnValueChanged += OnScoreChanged;
             arenaLocalPosition.OnValueChanged += OnPoseChanged;
             RefreshCombatHud();
+            ApplySkin(selectedSkin.Value);
             arenaLocalYaw.OnValueChanged += OnYawChanged;
+            if (IsOwner) RequestSkinServerRpc(MultiplayerSkinSelector.SelectedSkinIndex);
 
             if (IsOwner)
             {
@@ -91,7 +97,8 @@ namespace Sprigen
 
         public override void OnNetworkDespawn()
         {
-            selectedSkin.OnValueChanged -= OnSkinChanged;\n            health.OnValueChanged -= OnHealthChanged;
+            selectedSkin.OnValueChanged -= OnSkinChanged;
+            health.OnValueChanged -= OnHealthChanged;
             score.OnValueChanged -= OnScoreChanged;
             arenaLocalPosition.OnValueChanged -= OnPoseChanged;
             arenaLocalYaw.OnValueChanged -= OnYawChanged;
