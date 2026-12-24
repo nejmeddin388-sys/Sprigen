@@ -11,7 +11,8 @@ function initScene(){
  camera=new THREE.PerspectiveCamera(70,innerWidth/innerHeight,.01,100);camera.position.set(0,1.6,4);
  renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(innerWidth,innerHeight);renderer.xr.enabled=true;renderer.setClearColor(0x07111f,preview?1:0);
  document.body.appendChild(renderer.domElement);
- scene.add(new THREE.HemisphereLight(0x9deeff,0x182338,2));\n reticle=new THREE.Group();const ring=new THREE.Mesh(new THREE.RingGeometry(.10,.14,32),new THREE.MeshBasicMaterial({color:0x45f5ff,side:THREE.DoubleSide}));ring.rotation.x=-Math.PI/2;reticle.add(ring);reticle.matrixAutoUpdate=false;reticle.visible=false;scene.add(reticle);
+ scene.add(new THREE.HemisphereLight(0x9deeff,0x182338,2));
+ reticle=new THREE.Group();const ring=new THREE.Mesh(new THREE.RingGeometry(.10,.14,32),new THREE.MeshBasicMaterial({color:0x45f5ff,side:THREE.DoubleSide}));ring.rotation.x=-Math.PI/2;reticle.add(ring);reticle.matrixAutoUpdate=false;reticle.visible=false;scene.add(reticle);
  const light=new THREE.DirectionalLight(0xffffff,2);light.position.set(2,5,3);scene.add(light);
  const grid=new THREE.GridHelper(20,20,0x1a7890,0x173247);grid.position.y=0;scene.add(grid);
  renderer.setAnimationLoop(tick);
@@ -47,7 +48,8 @@ function tick(time,frame){
  if(mode==='solo'&&!preview&&arenaPlaced){for(const t of targets){t.position.z+=.0007;if(t.position.z>camera.position.z-1.1){health-=5;t.position.z=-4-Math.random()*3;$('health').textContent=health;if(health<=0){mode='over';$('message').textContent='GAME OVER — SCORE '+score;setStatus('GAME OVER')}}}}
  renderer.render(scene,camera);
 }
-function placeArena(){if(preview){arenaPlaced=true;return}if(!reticle?.visible){if(hitTestSource){$('message').textContent='POINT AT A FLOOR OR TABLE';return}arenaPosition=new THREE.Vector3(0,0,-2.5)}else arenaPosition=new THREE.Vector3().setFromMatrixPosition(reticle.matrix);arenaPlaced=true;reticle.visible=false;$('placeArena').hidden=true;for(let i=0;i<(mode==='solo'?4:5);i++){const a=i*Math.PI*2/5,r=1.1+Math.random()*.5;makeTarget(arenaPosition.z-Math.cos(a)*r,arenaPosition.x+Math.sin(a)*r,arenaPosition.y+1.1+Math.random()*.5)}$('message').textContent='ARENA READY — AIM AND FIRE';}\nasync function startAR(m){
+function placeArena(){if(preview){arenaPlaced=true;return}if(!reticle?.visible){if(hitTestSource){$('message').textContent='POINT AT A FLOOR OR TABLE';return}arenaPosition=new THREE.Vector3(0,0,-2.5)}else arenaPosition=new THREE.Vector3().setFromMatrixPosition(reticle.matrix);arenaPlaced=true;reticle.visible=false;$('placeArena').hidden=true;for(let i=0;i<(mode==='solo'?4:5);i++){const a=i*Math.PI*2/5,r=1.1+Math.random()*.5;makeTarget(arenaPosition.z-Math.cos(a)*r,arenaPosition.x+Math.sin(a)*r,arenaPosition.y+1.1+Math.random()*.5)}$('message').textContent='ARENA READY — AIM AND FIRE';}
+async function startAR(m){
  initScene();preview=false;
  if(!navigator.xr||!(await navigator.xr.isSessionSupported('immersive-ar'))){menu.hidden=true;unsupported.hidden=false;setStatus('AR UNSUPPORTED');return}
  try{session=await navigator.xr.requestSession('immersive-ar',{requiredFeatures:['local'],optionalFeatures:['hit-test','dom-overlay'],domOverlay:{root:document.body}});await renderer.xr.setSession(session);resetGame(m);arenaPlaced=false;try{viewerSpace=await session.requestReferenceSpace('viewer');hitTestSource=await session.requestHitTestSource({space:viewerSpace});}catch(e){console.warn('Hit-test unavailable',e);$('message').textContent='SURFACE SCAN UNAVAILABLE';$('placeArena').textContent='START WITHOUT SURFACE SCAN';}session.addEventListener('end',()=>{session=null;hitTestSource=null;viewerSpace=null;reticle.visible=false;hud.hidden=true;menu.hidden=false;setStatus('READY')});}catch(e){console.warn(e);menu.hidden=true;unsupported.hidden=false;setStatus('CAMERA ERROR')}
