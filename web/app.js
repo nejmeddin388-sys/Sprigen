@@ -25,7 +25,7 @@ function makeTarget(z=-3,x=(Math.random()-.5)*2.5,y=1+Math.random()*1.1){
  group.userData={hp:2,body,ring};scene.add(group);targets.push(group);return group;
 }
 function resetGame(m){
- mode=m;score=0;health=100;wave=1;ammo=weapons[weaponIndex].capacity;reserve=90;targets.forEach(t=>scene.remove(t));targets=[];if(preview){for(let i=0;i<(mode==='solo'?4:5);i++)makeTarget(-2.5-Math.random()*2)}
+ mode=m;arenaPlaced=preview;arenaPosition=null;$('placeArena').hidden=preview;score=0;health=100;wave=1;ammo=weapons[weaponIndex].capacity;reserve=90;targets.forEach(t=>scene.remove(t));targets=[];if(preview){for(let i=0;i<(mode==='solo'?4:5);i++)makeTarget(-2.5-Math.random()*2)}
  $('score').textContent=score;$('health').textContent=health;$('wave').textContent=wave;refreshAmmo();menu.hidden=true;unsupported.hidden=true;hud.hidden=false;
  $('message').textContent=mode==='solo'?'SURVIVE THE WAVES':'HIT THE TARGETS';setStatus(mode.toUpperCase());
 }
