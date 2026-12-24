@@ -6,38 +6,61 @@ import android.content.pm.PackageManager
 import android.opengl.GLES11Ext
 import android.opengl.GLES20
 import android.opengl.GLSurfaceView
+import android.opengl.Matrix
 import android.os.Bundle
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.widget.Button
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
-import android.widget.FrameLayout
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import com.google.ar.core.*
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
+import java.util.concurrent.ConcurrentLinkedQueue
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
+import kotlin.math.cos
+import kotlin.math.sin
 
 class MainActivity : Activity(), GLSurfaceView.Renderer {
+    private data class Target(val anchor: Anchor, val phase: Float)
+
     private lateinit var gl: GLSurfaceView
     private lateinit var status: TextView
     private lateinit var scoreView: TextView
+    private lateinit var targetsView: TextView
     private var session: Session? = null
     private var textureId = -1
     private var score = 0
     private var mode = "TRAINING"
-    private var program = 0
-    private var position = 0
-    private var uv = 0
-    private var texture = 0
-    private val taps = java.util.concurrent.ConcurrentLinkedQueue<Pair<Float, Float>>()
+    private var wave = 1
+    private var shots = 0
+    private var hits = 0
+    private var cameraProgram = 0
+    private var cameraPosition = 0
+    private var cameraUv = 0
+    private var cameraTexture = 0
+    private var overlayProgram = 0
+    private var overlayPosition = 0
+    private var overlayColor = 0
+    private val taps = ConcurrentLinkedQueue<Pair<Float, Float>>()
+    private val targets = mutableListOf<Target>()
+    private val viewMatrix = FloatArray(16)
+    private val projectionMatrix = FloatArray(16)
+    private val modelMatrix = FloatArray(16)
+    private val viewModel = FloatArray(16)
+    private val mvpMatrix = FloatArray(16)
     private val quad = floatArrayOf(-1f,-1f, 1f,-1f, -1f,1f, 1f,1f)
     private val tex = floatArrayOf(0f,1f, 1f,1f, 0f,0f, 1f,0f)
+    private var laserX = 0f
+    private var laserY = 0f
+    private var laserUntil = 0L
+    private var lastStatusAt = 0L
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -56,24 +79,66 @@ class MainActivity : Activity(), GLSurfaceView.Renderer {
         root.addView(gl)
         val hud = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(24, 24, 24, 24)
+            setPadding(22, 18, 22, 18)
             gravity = Gravity.TOP or Gravity.START
         }
-        status = TextView(this).apply { text = "SPRIGEN AR • Scan a flat surface"; textSize = 16f; setTextColor(0xFFFFFFFF.toInt()) }
-        scoreView = TextView(this).apply { text = "SCORE 0"; textSize = 20f; setTextColor(0xFF35E6FF.toInt()) }
-        hud.addView(status); hud.addView(scoreView)
+        status = TextView(this).apply {
+            text = "SPRIGEN AR • Move phone to scan a floor or table"
+            textSize = 15f
+            setTextColor(0xFFFFFFFF.toInt())
+        }
+        scoreView = TextView(this).apply {
+            text = "SCORE 0"
+            textSize = 21f
+            setTextColor(0xFF35E6FF.toInt())
+        }
+        targetsView = TextView(this).apply {
+            text = "TARGETS 0  •  WAVE 1"
+            textSize = 14f
+            setTextColor(0xFFFFFFFF.toInt())
+        }
+        hud.addView(status)
+        hud.addView(scoreView)
+        hud.addView(targetsView)
         val modes = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         listOf("TRAINING", "SOLO").forEach { label ->
-            val b = Button(this).apply { text = label; setOnClickListener { mode = label; score = 0; scoreView.text = "SCORE 0"; status.text = "$label • Tap a detected surface to shoot" } }
+            val b = Button(this).apply {
+                text = label
+                setOnClickListener {
+                    mode = label
+                    resetGame()
+                    status.text = "$label • Aim at a target and tap to fire"
+                }
+            }
             modes.addView(b)
         }
         hud.addView(modes)
-        val rootParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.START)
-        root.addView(hud, rootParams)
+        val params = FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.START)
+        root.addView(hud, params)
+        val fire = Button(this).apply {
+            text = "FIRE"
+            textSize = 18f
+            setOnClickListener { taps.add(Pair(0.5f, 0.5f)) }
+        }
+        val fireParams = FrameLayout.LayoutParams(170, 110, Gravity.BOTTOM or Gravity.RIGHT)
+        fireParams.setMargins(0, 0, 28, 28)
+        root.addView(fire, fireParams)
         setContentView(root)
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
             ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.CAMERA), 7)
         }
+    }
+
+    private fun resetGame() {
+        targets.forEach { if (it.anchor.trackingState != TrackingState.STOPPED) it.anchor.detach() }
+        targets.clear()
+        score = 0
+        wave = 1
+        shots = 0
+        hits = 0
+        scoreView.text = "SCORE 0"
+        targetsView.text = "TARGETS 0  •  WAVE 1"
+        status.text = "Scan a flat surface to create your first targets"
     }
 
     override fun onResume() {
@@ -87,7 +152,10 @@ class MainActivity : Activity(), GLSurfaceView.Renderer {
                     }
                     val arSession = Session(this)
                     session = arSession
-                    val config = Config(arSession).apply { planeFindingMode = Config.PlaneFindingMode.HORIZONTAL_AND_VERTICAL }
+                    val config = Config(arSession).apply {
+                        planeFindingMode = Config.PlaneFindingMode.HORIZONTAL
+                        focusMode = Config.FocusMode.AUTO
+                    }
                     arSession.configure(config)
                 }
                 session?.resume()
@@ -104,6 +172,13 @@ class MainActivity : Activity(), GLSurfaceView.Renderer {
         session?.pause()
     }
 
+    override fun onDestroy() {
+        targets.forEach { it.anchor.detach() }
+        session?.close()
+        session = null
+        super.onDestroy()
+    }
+
     override fun onSurfaceCreated(unused: GL10?, config: EGLConfig?) {
         val ids = IntArray(1)
         GLES20.glGenTextures(1, ids, 0)
@@ -111,21 +186,41 @@ class MainActivity : Activity(), GLSurfaceView.Renderer {
         GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, textureId)
         GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
         GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
-        session?.setCameraTextureName(textureId)
-        val vs = "attribute vec4 aPosition; attribute vec2 aUv; varying vec2 vUv; void main(){gl_Position=aPosition;vUv=aUv;}"
-        val fs = "#extension GL_OES_EGL_image_external : require\nprecision mediump float; uniform samplerExternalOES sTexture; varying vec2 vUv; void main(){gl_FragColor=texture2D(sTexture,vUv);}"
-        program = GLES20.glCreateProgram()
-        val v = shader(GLES20.GL_VERTEX_SHADER, vs)
-        val f = shader(GLES20.GL_FRAGMENT_SHADER, fs)
-        GLES20.glAttachShader(program, v); GLES20.glAttachShader(program, f); GLES20.glLinkProgram(program)
-        position = GLES20.glGetAttribLocation(program, "aPosition")
-        uv = GLES20.glGetAttribLocation(program, "aUv")
-        texture = GLES20.glGetUniformLocation(program, "sTexture")
+
+        val cameraVs = "attribute vec4 aPosition; attribute vec2 aUv; varying vec2 vUv; void main(){gl_Position=aPosition;vUv=aUv;}"
+        val cameraFs = "#extension GL_OES_EGL_image_external : require\nprecision mediump float; uniform samplerExternalOES sTexture; varying vec2 vUv; void main(){gl_FragColor=texture2D(sTexture,vUv);}"
+        cameraProgram = linkProgram(cameraVs, cameraFs)
+        cameraPosition = GLES20.glGetAttribLocation(cameraProgram, "aPosition")
+        cameraUv = GLES20.glGetAttribLocation(cameraProgram, "aUv")
+        cameraTexture = GLES20.glGetUniformLocation(cameraProgram, "sTexture")
+
+        val overlayVs = "attribute vec2 aPosition; void main(){gl_Position=vec4(aPosition,0.0,1.0);}"
+        val overlayFs = "precision mediump float; uniform vec4 uColor; void main(){gl_FragColor=uColor;}"
+        overlayProgram = linkProgram(overlayVs, overlayFs)
+        overlayPosition = GLES20.glGetAttribLocation(overlayProgram, "aPosition")
+        overlayColor = GLES20.glGetUniformLocation(overlayProgram, "uColor")
+    }
+
+    private fun linkProgram(vertex: String, fragment: String): Int {
+        val p = GLES20.glCreateProgram()
+        val v = shader(GLES20.GL_VERTEX_SHADER, vertex)
+        val f = shader(GLES20.GL_FRAGMENT_SHADER, fragment)
+        GLES20.glAttachShader(p, v)
+        GLES20.glAttachShader(p, f)
+        GLES20.glLinkProgram(p)
+        val status = IntArray(1)
+        GLES20.glGetProgramiv(p, GLES20.GL_LINK_STATUS, status, 0)
+        if (status[0] == 0) throw IllegalStateException(GLES20.glGetProgramInfoLog(p))
+        return p
     }
 
     private fun shader(type: Int, src: String): Int {
         val id = GLES20.glCreateShader(type)
-        GLES20.glShaderSource(id, src); GLES20.glCompileShader(id)
+        GLES20.glShaderSource(id, src)
+        GLES20.glCompileShader(id)
+        val status = IntArray(1)
+        GLES20.glGetShaderiv(id, GLES20.GL_COMPILE_STATUS, status, 0)
+        if (status[0] == 0) throw IllegalStateException(GLES20.glGetShaderInfoLog(id))
         return id
     }
 
@@ -140,25 +235,159 @@ class MainActivity : Activity(), GLSurfaceView.Renderer {
             s.setCameraTextureName(textureId)
             val frame = s.update()
             GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
-            GLES20.glUseProgram(program)
-            val p = quadBuffer(quad); val t = quadBuffer(tex)
-            GLES20.glEnableVertexAttribArray(position); GLES20.glVertexAttribPointer(position, 2, GLES20.GL_FLOAT, false, 0, p)
-            GLES20.glEnableVertexAttribArray(uv); GLES20.glVertexAttribPointer(uv, 2, GLES20.GL_FLOAT, false, 0, t)
-            GLES20.glActiveTexture(GLES20.GL_TEXTURE0); GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, textureId)
-            GLES20.glUniform1i(texture, 0); GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
-            while (true) {
-                val tap = taps.poll() ?: break
-                val hit = frame.hitTest(tap.first * gl.width, tap.second * gl.height)
-                    .firstOrNull { h -> h.trackable is Plane && (h.trackable as Plane).isPoseInPolygon(h.hitPose) }
-                if (hit != null) {
-                    score += if (mode == "SOLO") 10 else 5
-                    scoreView.post { scoreView.text = "SCORE $score" }
-                    status.post { status.text = "HIT! +" + if (mode == "SOLO") "10" else "5" }
-                } else {
-                    status.post { status.text = "Scan a flat surface, then tap it to shoot" }
+            drawCamera()
+            val camera = frame.camera
+            camera.getViewMatrix(viewMatrix, 0)
+            camera.getProjectionMatrix(projectionMatrix, 0, 0.1f, 100f)
+
+            if (targets.isNotEmpty()) {
+                val now = System.nanoTime()
+                val iterator = targets.iterator()
+                while (iterator.hasNext()) {
+                    val target = iterator.next()
+                    if (target.anchor.trackingState != TrackingState.TRACKING) continue
+                    val screen = project(target.anchor.pose)
+                    if (screen != null) {
+                        val drift = if (mode == "SOLO") sin(now / 650000000.0 + target.phase).toFloat() * 0.045f else 0f
+                        drawRing(screen.first + drift, screen.second, 0.075f, 0.012f, 0.15f, 0.95f, 1f)
+                        drawRing(screen.first + drift, screen.second, 0.035f, 1f, 0.8f, 0.12f, 1f)
+                    }
                 }
             }
-        } catch (_: Exception) { }
+            drawCrosshair()
+            if (System.nanoTime() < laserUntil) drawLaser(laserX, laserY)
+
+            while (true) {
+                val tap = taps.poll() ?: break
+                val x = tap.first * 2f - 1f
+                val y = 1f - tap.second * 2f
+                laserX = x
+                laserY = y
+                laserUntil = System.nanoTime() + 180000000L
+                shots++
+                val targetIndex = targets.indexOfFirst { target ->
+                    if (target.anchor.trackingState != TrackingState.TRACKING) false
+                    else {
+                        val screen = project(target.anchor.pose)
+                        if (screen == null) false else {
+                            val drift = if (mode == "SOLO") sin(System.nanoTime() / 650000000.0 + target.phase).toFloat() * 0.045f else 0f
+                            val dx = x - (screen.first + drift)
+                            val dy = y - screen.second
+                            dx * dx + dy * dy < 0.095f * 0.095f
+                        }
+                    }
+                }
+                if (targetIndex >= 0) {
+                    targets.removeAt(targetIndex).anchor.detach()
+                    hits++
+                    val points = if (mode == "SOLO") 15 else 10
+                    score += points
+                    scoreView.post { scoreView.text = "SCORE $score  •  $hits HITS" }
+                    status.post { status.text = "DIRECT HIT! +$points" }
+                    if (targets.isEmpty() && mode == "SOLO") {
+                        wave++
+                        spawnTargets(frame, 3 + wave.coerceAtMost(5))
+                        status.post { status.text = "WAVE $wave • Targets are faster now!" }
+                    } else {
+                        targetsView.post { targetsView.text = "TARGETS ${targets.size}  •  WAVE $wave" }
+                    }
+                } else {
+                    val planeHit = frame.hitTest(tap.first * gl.width, tap.second * gl.height)
+                        .firstOrNull { h -> h.trackable is Plane && (h.trackable as Plane).isPoseInPolygon(h.hitPose) }
+                    if (planeHit != null && targets.isEmpty()) {
+                        spawnTargets(frame, if (mode == "SOLO") 3 else 4, planeHit.hitPose)
+                        status.post { status.text = "Targets deployed • Tap the glowing rings!" }
+                    } else {
+                        status.post { status.text = "MISS • Aim at the glowing target" }
+                    }
+                }
+            }
+            targetsView.post { targetsView.text = "TARGETS ${targets.size}  •  WAVE $wave  •  SHOTS $shots" }
+        } catch (_: Exception) {
+            // ARCore can briefly throw while tracking or the camera is changing state.
+        }
+    }
+
+    private fun spawnTargets(frame: Frame, count: Int, preferredPose: Pose? = null) {
+        val planeHit = if (preferredPose == null) {
+            frame.hitTest(gl.width * 0.5f, gl.height * 0.5f).firstOrNull {
+                it.trackable is Plane && (it.trackable as Plane).isPoseInPolygon(it.hitPose)
+            }
+        } else null
+        val basePose = preferredPose ?: planeHit?.hitPose ?: return
+        val offsets = listOf(
+            floatArrayOf(0f, 0f, 0f),
+            floatArrayOf(-0.22f, 0.05f, -0.08f),
+            floatArrayOf(0.22f, -0.04f, -0.12f),
+            floatArrayOf(-0.12f, 0.18f, -0.25f),
+            floatArrayOf(0.14f, -0.16f, -0.30f),
+            floatArrayOf(0f, 0.25f, -0.38f),
+            floatArrayOf(0.28f, 0.12f, -0.42f),
+            floatArrayOf(-0.28f, -0.12f, -0.42f)
+        )
+        repeat(count.coerceAtMost(offsets.size)) { i ->
+            val o = offsets[i]
+            val pose = basePose.compose(Pose.makeTranslation(o[0], o[1], o[2]))
+            targets.add(Target(session?.createAnchor(pose) ?: return, i * 1.7f))
+        }
+        targetsView.post { targetsView.text = "TARGETS ${targets.size}  •  WAVE $wave  •  SHOTS $shots" }
+    }
+
+    private fun project(pose: Pose): Pair<Float, Float>? {
+        pose.toMatrix(modelMatrix, 0)
+        Matrix.multiplyMM(viewModel, 0, viewMatrix, 0, modelMatrix, 0)
+        Matrix.multiplyMM(mvpMatrix, 0, projectionMatrix, 0, viewModel, 0)
+        val x = mvpMatrix[12]
+        val y = mvpMatrix[13]
+        val w = mvpMatrix[15]
+        if (w <= 0.01f) return null
+        val nx = x / w
+        val ny = y / w
+        if (nx !in -1.25f..1.25f || ny !in -1.25f..1.25f) return null
+        return Pair(nx, ny)
+    }
+
+    private fun drawCamera() {
+        GLES20.glUseProgram(cameraProgram)
+        val p = quadBuffer(quad)
+        val t = quadBuffer(tex)
+        GLES20.glEnableVertexAttribArray(cameraPosition)
+        GLES20.glVertexAttribPointer(cameraPosition, 2, GLES20.GL_FLOAT, false, 0, p)
+        GLES20.glEnableVertexAttribArray(cameraUv)
+        GLES20.glVertexAttribPointer(cameraUv, 2, GLES20.GL_FLOAT, false, 0, t)
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+        GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, textureId)
+        GLES20.glUniform1i(cameraTexture, 0)
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
+    }
+
+    private fun drawRing(cx: Float, cy: Float, radius: Float, r: Float, g: Float, b: Float, a: Float) {
+        val vertices = FloatArray(72)
+        for (i in 0 until 36) {
+            val angle = i * (Math.PI * 2.0 / 36.0)
+            vertices[i * 2] = cx + cos(angle).toFloat() * radius
+            vertices[i * 2 + 1] = cy + sin(angle).toFloat() * radius
+        }
+        drawLines(vertices, GLES20.GL_LINE_LOOP, r, g, b, a, 4f)
+    }
+
+    private fun drawCrosshair() {
+        drawLines(floatArrayOf(-0.025f,0f, 0.025f,0f, 0f,-0.04f, 0f,0.04f), GLES20.GL_LINES, 1f,1f,1f,0.8f,2f)
+    }
+
+    private fun drawLaser(x: Float, y: Float) {
+        drawLines(floatArrayOf(0f,-0.82f, x,y), GLES20.GL_LINES, 1f,0.08f,0.04f,1f,5f)
+    }
+
+    private fun drawLines(vertices: FloatArray, primitive: Int, r: Float, g: Float, b: Float, a: Float, lineWidth: Float) {
+        GLES20.glUseProgram(overlayProgram)
+        val buffer = quadBuffer(vertices)
+        GLES20.glEnableVertexAttribArray(overlayPosition)
+        GLES20.glVertexAttribPointer(overlayPosition, 2, GLES20.GL_FLOAT, false, 0, buffer)
+        GLES20.glUniform4f(overlayColor, r, g, b, a)
+        GLES20.glLineWidth(lineWidth)
+        GLES20.glDrawArrays(primitive, 0, vertices.size / 2)
+        GLES20.glDisableVertexAttribArray(overlayPosition)
     }
 
     private fun quadBuffer(data: FloatArray): FloatBuffer =
