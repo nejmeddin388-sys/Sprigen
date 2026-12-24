@@ -16,7 +16,7 @@ An Android augmented-reality laser-tag game prototype built with Unity.
 - `SoloEnemy.cs` — basic enemy movement, attacks, health, and defeat handling.
 - `SoloPlayerHealth.cs` — player health HUD, damage flash, healing, and game-over trigger.
 - `SoloWaveManager.cs` — arena-based Solo waves, score, HUD, and restart.
-- `MultiplayerRoomManager.cs` — Unity Services sign-in, Relay room creation, join code, and disconnect.
+- `MultiplayerRoomManager.cs` — Unity Services sign-in, Relay room creation/join, connection status, player count, leave, and room-code copy.
 - `MultiplayerPlayerSpawner.cs` — server-side player avatar spawning.
 - `MultiplayerPlayerAvatar.cs` — arena-relative player pose sync, network health/score, and damage handling.
 - `MultiplayerRoundManager.cs` — elimination target, delayed health reset, winner announcement, and host restart.
@@ -37,7 +37,7 @@ An Android augmented-reality laser-tag game prototype built with Unity.
 
 ## Multiplayer setup
 1. Add a scene GameObject with Netcode `NetworkManager` and `UnityTransport`. Configure Unity Transport to use Relay.
-2. Add `MultiplayerRoomManager.cs` to a scene object. Assign the join-code InputField, room-code Text, status Text, Host button, and Join button. Connect a Leave button to `LeaveRoom()`.
+2. Add `MultiplayerRoomManager.cs` to a scene object. Assign the join-code InputField, room-code Text, status Text, Host and Join buttons. Optionally assign Leave and Copy Code buttons, plus the connection-state and player-count Text fields. The script wires assigned buttons automatically; Copy Code copies the active Relay code to the device clipboard.
 3. Create a player avatar prefab with a `NetworkObject`, `MultiplayerPlayerAvatar.cs`, and a visible child model. Add a Collider to the visible model so raycasts can hit it. Register this prefab in the NetworkManager's Network Prefabs list.
 4. Add `MultiplayerPlayerSpawner.cs` to a scene object. Assign the player prefab and the scene's `ARPlacementController`.
 5. Add a scene GameObject with `NetworkObject` and `MultiplayerRoundManager.cs`. Assign the round status and winner Text fields and configure the eliminations needed to win. Connect a host-only restart button to `RequestRestartRound()`.
@@ -46,9 +46,9 @@ An Android augmented-reality laser-tag game prototype built with Unity.
 8. Test with two ARCore-supported Android devices. One player hosts and shares the room code; the other joins using that code.
 
 ## Multiplayer prototype limitations
-- The server currently accepts a reported hit request without independently validating the shooter's ray, distance, line of sight, or fire rate. Do not treat this as cheat-resistant gameplay.
+- Hit validation is a starter safeguard: the server checks that the sender has a live avatar, rejects self-damage and excessive distance, and rate-limits hits. It still does not verify the actual camera ray, line of sight, or weapon aim, so it is not cheat-proof.
 - Arena alignment is manual; no cloud anchors or shared spatial mapping are implemented.
-- Player avatars use a simple visible model and basic position updates; animation, smoothing, robust spawn placement, reconnect handling, and full round lifecycle polish remain future work.
+- Player avatars use a simple visible model and interpolated remote pose updates; animation, robust spawn placement, reconnect handling, and full round lifecycle polish remain future work.
 - The room flow depends on Unity Services configuration and package/API compatibility in the chosen Unity Editor version.
 
 ## Android build
