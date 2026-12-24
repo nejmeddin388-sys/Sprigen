@@ -257,8 +257,9 @@ class MainActivity : Activity(), GLSurfaceView.Renderer, SensorEventListener {
             Pair(-0.48f, 0.22f), Pair(-0.16f, 0.30f), Pair(0.20f, 0.22f), Pair(0.48f, 0.30f),
             Pair(-0.38f, -0.16f), Pair(0.04f, -0.12f), Pair(0.38f, -0.18f), Pair(0.0f, 0.38f)
         )
+        val offset = (System.nanoTime() % spots.size).toInt()
         repeat(count.coerceAtMost(spots.size)) { i ->
-            val p = spots[(i + wave - 1) % spots.size]
+            val p = spots[(i + wave - 1 + offset) % spots.size]
             val speed = if (mode == "SOLO") 0.10f else 0.055f
             targets.add(Target(
                 phoneYaw + p.first,
@@ -441,9 +442,12 @@ class MainActivity : Activity(), GLSurfaceView.Renderer, SensorEventListener {
                 score += base + bonus
                 scoreView.post { scoreView.text = "SCORE $score • $hits HITS" }
                 status.post { status.text = if (bonus > 0) "COMBO x$streak! +${base+bonus}" else "DIRECT HIT! +$base" }
-                if (targets.isEmpty() && mode == "SOLO") {
+                if (mode == "SOLO" && targets.isEmpty()) {
                     wave++; spawnTargets(3 + wave.coerceAtMost(5))
                     status.post { status.text = "WAVE $wave • Keep shooting!" }
+                } else if (mode != "SOLO") {
+                    // Training and multiplayer keep a full practice field after every hit.
+                    spawnTargets(1)
                 }
             } else {
                 streak = 0
