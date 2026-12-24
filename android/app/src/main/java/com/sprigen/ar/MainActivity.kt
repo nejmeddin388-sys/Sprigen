@@ -48,6 +48,11 @@ class MainActivity : Activity(), GLSurfaceView.Renderer {
     private var overlayProgram = 0
     private var overlayPosition = 0
     private var overlayColor = 0
+    private var sphereProgram = 0
+    private var spherePosition = 0
+    private var sphereMvp = 0
+    private var sphereColor = 0
+    private val sphereVertices = makeSphere(16, 24)
     private val taps = ConcurrentLinkedQueue<Pair<Float, Float>>()
     private val targets = mutableListOf<Target>()
     private val viewMatrix = FloatArray(16)
@@ -199,6 +204,13 @@ class MainActivity : Activity(), GLSurfaceView.Renderer {
         overlayProgram = linkProgram(overlayVs, overlayFs)
         overlayPosition = GLES20.glGetAttribLocation(overlayProgram, "aPosition")
         overlayColor = GLES20.glGetUniformLocation(overlayProgram, "uColor")
+
+        val sphereVs = "attribute vec3 aPosition; uniform mat4 uMvp; void main(){gl_Position=uMvp*vec4(aPosition,1.0);}"
+        val sphereFs = "precision mediump float; uniform vec4 uColor; void main(){gl_FragColor=uColor;}"
+        sphereProgram = linkProgram(sphereVs, sphereFs)
+        spherePosition = GLES20.glGetAttribLocation(sphereProgram, "aPosition")
+        sphereMvp = GLES20.glGetUniformLocation(sphereProgram, "uMvp")
+        sphereColor = GLES20.glGetUniformLocation(sphereProgram, "uColor")
     }
 
     private fun linkProgram(vertex: String, fragment: String): Int {
@@ -236,6 +248,7 @@ class MainActivity : Activity(), GLSurfaceView.Renderer {
             val frame = s.update()
             GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT or GLES20.GL_DEPTH_BUFFER_BIT)
             drawCamera()
+            GLES20.glEnable(GLES20.GL_DEPTH_TEST)
             val camera = frame.camera
             camera.getViewMatrix(viewMatrix, 0)
             camera.getProjectionMatrix(projectionMatrix, 0, 0.1f, 100f)
@@ -246,6 +259,9 @@ class MainActivity : Activity(), GLSurfaceView.Renderer {
                 while (iterator.hasNext()) {
                     val target = iterator.next()
                     if (target.anchor.trackingState != TrackingState.TRACKING) continue
+                    drawSphere(target.anchor.pose, if (mode == "SOLO") 0.07f else 0.085f,
+                        0.08f + 0.04f * sin(now / 300000000.0 + target.phase).toFloat(),
+                        0.92f, 1f)
                     val screen = project(target.anchor.pose)
                     if (screen != null) {
                         val drift = if (mode == "SOLO") sin(now / 650000000.0 + target.phase).toFloat() * 0.045f else 0f
@@ -254,6 +270,7 @@ class MainActivity : Activity(), GLSurfaceView.Renderer {
                     }
                 }
             }
+            GLES20.glDisable(GLES20.GL_DEPTH_TEST)
             drawCrosshair()
             if (System.nanoTime() < laserUntil) drawLaser(laserX, laserY)
 
@@ -388,6 +405,43 @@ class MainActivity : Activity(), GLSurfaceView.Renderer {
         GLES20.glLineWidth(lineWidth)
         GLES20.glDrawArrays(primitive, 0, vertices.size / 2)
         GLES20.glDisableVertexAttribArray(overlayPosition)
+    }
+
+
+    private fun drawSphere(pose: Pose, radius: Float, red: Float, green: Float, blue: Float) {
+        pose.toMatrix(modelMatrix, 0)
+        Matrix.scaleM(modelMatrix, 0, radius, radius, radius)
+        Matrix.multiplyMM(viewModel, 0, viewMatrix, 0, modelMatrix, 0)
+        Matrix.multiplyMM(mvpMatrix, 0, projectionMatrix, 0, viewModel, 0)
+        GLES20.glUseProgram(sphereProgram)
+        val buffer = quadBuffer(sphereVertices)
+        GLES20.glEnableVertexAttribArray(spherePosition)
+        GLES20.glVertexAttribPointer(spherePosition, 3, GLES20.GL_FLOAT, false, 0, buffer)
+        GLES20.glUniformMatrix4fv(sphereMvp, 1, false, mvpMatrix, 0)
+        GLES20.glUniform4f(sphereColor, red, green, blue, 1f)
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLES, 0, sphereVertices.size / 3)
+        GLES20.glDisableVertexAttribArray(spherePosition)
+    }
+
+    private fun makeSphere(stacks: Int, slices: Int): FloatArray {
+        val out = ArrayList<Float>()
+        fun vertex(lat: Double, lon: Double) {
+            val x = cos(lat) * cos(lon)
+            val y = sin(lat)
+            val z = cos(lat) * sin(lon)
+            out.add(x.toFloat()); out.add(y.toFloat()); out.add(z.toFloat())
+        }
+        for (i in 0 until stacks) {
+            val lat0 = -Math.PI / 2.0 + Math.PI * i / stacks
+            val lat1 = -Math.PI / 2.0 + Math.PI * (i + 1) / stacks
+            for (j in 0 until slices) {
+                val lon0 = 2.0 * Math.PI * j / slices
+                val lon1 = 2.0 * Math.PI * (j + 1) / slices
+                vertex(lat0, lon0); vertex(lat1, lon0); vertex(lat1, lon1)
+                vertex(lat0, lon0); vertex(lat1, lon1); vertex(lat0, lon1)
+            }
+        }
+        return out.toFloatArray()
     }
 
     private fun quadBuffer(data: FloatArray): FloatBuffer =
