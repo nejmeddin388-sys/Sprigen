@@ -41,6 +41,8 @@ class MainActivity : Activity(), GLSurfaceView.Renderer {
     private var wave = 1
     private var shots = 0
     private var hits = 0
+    private var ammo = 8
+    private var streak = 0
     private var cameraProgram = 0
     private var cameraPosition = 0
     private var cameraUv = 0
@@ -105,6 +107,12 @@ class MainActivity : Activity(), GLSurfaceView.Renderer {
         hud.addView(status)
         hud.addView(scoreView)
         hud.addView(targetsView)
+        val ammoView = TextView(this).apply {
+            text = "AMMO 8 / 8"
+            textSize = 15f
+            setTextColor(0xFFFFD166.toInt())
+        }
+        hud.addView(ammoView)
         val modes = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
         listOf("TRAINING", "SOLO").forEach { label ->
             val b = Button(this).apply {
@@ -112,6 +120,7 @@ class MainActivity : Activity(), GLSurfaceView.Renderer {
                 setOnClickListener {
                     mode = label
                     resetGame()
+                    ammoView.text = "AMMO $ammo / 8"
                     status.text = "$label • Aim at a target and tap to fire"
                 }
             }
@@ -123,11 +132,30 @@ class MainActivity : Activity(), GLSurfaceView.Renderer {
         val fire = Button(this).apply {
             text = "FIRE"
             textSize = 18f
-            setOnClickListener { taps.add(Pair(0.5f, 0.5f)) }
+            setOnClickListener {
+                if (ammo > 0) {
+                    ammo--
+                    ammoView.text = "AMMO $ammo / 8"
+                    taps.add(Pair(0.5f, 0.5f))
+                } else {
+                    status.text = "MAGAZINE EMPTY • Press RELOAD"
+                }
+            }
         }
         val fireParams = FrameLayout.LayoutParams(170, 110, Gravity.BOTTOM or Gravity.RIGHT)
         fireParams.setMargins(0, 0, 28, 28)
         root.addView(fire, fireParams)
+        val reload = Button(this).apply {
+            text = "RELOAD"
+            setOnClickListener {
+                ammo = 8
+                ammoView.text = "AMMO $ammo / 8"
+                status.text = "RELOADED • Ready!"
+            }
+        }
+        val reloadParams = FrameLayout.LayoutParams(150, 90, Gravity.BOTTOM or Gravity.LEFT)
+        reloadParams.setMargins(24, 0, 0, 32)
+        root.addView(reload, reloadParams)
         setContentView(root)
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
             ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.CAMERA), 7)
@@ -141,6 +169,8 @@ class MainActivity : Activity(), GLSurfaceView.Renderer {
         wave = 1
         shots = 0
         hits = 0
+        ammo = 8
+        streak = 0
         scoreView.text = "SCORE 0"
         targetsView.text = "TARGETS 0  •  WAVE 1"
         status.text = "Scan a flat surface to create your first targets"
@@ -281,6 +311,11 @@ class MainActivity : Activity(), GLSurfaceView.Renderer {
                 laserX = x
                 laserY = y
                 laserUntil = System.nanoTime() + 180000000L
+                if (ammo <= 0) {
+                    status.post { status.text = "MAGAZINE EMPTY • Press RELOAD" }
+                    continue
+                }
+                ammo--
                 shots++
                 val targetIndex = targets.indexOfFirst { target ->
                     if (target.anchor.trackingState != TrackingState.TRACKING) false
@@ -297,10 +332,12 @@ class MainActivity : Activity(), GLSurfaceView.Renderer {
                 if (targetIndex >= 0) {
                     targets.removeAt(targetIndex).anchor.detach()
                     hits++
+                    streak++
                     val points = if (mode == "SOLO") 15 else 10
-                    score += points
+                    val bonus = if (streak >= 3) 5 else 0
+                    score += points + bonus
                     scoreView.post { scoreView.text = "SCORE $score  •  $hits HITS" }
-                    status.post { status.text = "DIRECT HIT! +$points" }
+                    status.post { status.text = if (bonus > 0) "COMBO x$streak! +${points + bonus}" else "DIRECT HIT! +$points" }
                     if (targets.isEmpty() && mode == "SOLO") {
                         wave++
                         spawnTargets(frame, 3 + wave.coerceAtMost(5))
@@ -309,6 +346,7 @@ class MainActivity : Activity(), GLSurfaceView.Renderer {
                         targetsView.post { targetsView.text = "TARGETS ${targets.size}  •  WAVE $wave" }
                     }
                 } else {
+                    streak = 0
                     val planeHit = frame.hitTest(tap.first * gl.width, tap.second * gl.height)
                         .firstOrNull { h -> h.trackable is Plane && (h.trackable as Plane).isPoseInPolygon(h.hitPose) }
                     if (planeHit != null && targets.isEmpty()) {
@@ -320,6 +358,7 @@ class MainActivity : Activity(), GLSurfaceView.Renderer {
                 }
             }
             targetsView.post { targetsView.text = "TARGETS ${targets.size}  •  WAVE $wave  •  SHOTS $shots" }
+            ammoViewSafeUpdate()
         } catch (_: Exception) {
             // ARCore can briefly throw while tracking or the camera is changing state.
         }
@@ -407,6 +446,8 @@ class MainActivity : Activity(), GLSurfaceView.Renderer {
         GLES20.glDisableVertexAttribArray(overlayPosition)
     }
 
+
+    private fun ammoViewSafeUpdate() { runOnUiThread { /* HUD refresh is driven by FIRE and RELOAD controls */ } }
 
     private fun drawSphere(pose: Pose, radius: Float, red: Float, green: Float, blue: Float) {
         pose.toMatrix(modelMatrix, 0)
