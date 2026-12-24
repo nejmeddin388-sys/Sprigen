@@ -45,7 +45,7 @@ namespace Sprigen
             reserveAmmo = new int[weapons.Length];
             for (int i = 0; i < weapons.Length; i++)
             {
-                magazineAmmo[i] = Mathf.Max(0, weapons[i].magazineSize);
+                magazineAmmo[i] = Mathf.Max(1, weapons[i].magazineSize);
                 reserveAmmo[i] = Mathf.Max(0, weapons[i].reserveAmmo);
             }
             SelectedIndex = Mathf.Clamp(PlayerPrefs.GetInt(PreferenceKey, 0), 0, weapons.Length - 1);
@@ -75,9 +75,9 @@ namespace Sprigen
 
         public bool Reload()
         {
-            if (Current == null || magazineAmmo == null || CurrentAmmo >= Current.magazineSize || CurrentReserve <= 0)
+            if (Current == null || magazineAmmo == null || CurrentAmmo >= Mathf.Max(1, Current.magazineSize) || CurrentReserve <= 0)
                 return false;
-            int needed = Current.magazineSize - CurrentAmmo;
+            int needed = Mathf.Max(1, Current.magazineSize) - CurrentAmmo;
             int amount = Mathf.Min(needed, CurrentReserve);
             magazineAmmo[SelectedIndex] += amount;
             reserveAmmo[SelectedIndex] -= amount;
