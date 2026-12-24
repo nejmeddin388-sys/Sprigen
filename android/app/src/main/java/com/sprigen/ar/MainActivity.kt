@@ -2,6 +2,7 @@ package com.sprigen.ar
 
 import android.Manifest
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.pm.PackageManager
 import android.opengl.GLES11Ext
 import android.opengl.GLES20
@@ -11,7 +12,9 @@ import android.os.Bundle
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.text.InputType
 import android.widget.Button
+import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -21,6 +24,14 @@ import com.google.ar.core.*
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+import org.json.JSONObject
+import java.util.UUID
+import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledFuture
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.ConcurrentLinkedQueue
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
@@ -69,6 +80,13 @@ class MainActivity : Activity(), GLSurfaceView.Renderer {
     private var laserY = 0f
     private var laserUntil = 0L
     private var lastStatusAt = 0L
+    private val networkExecutor = Executors.newSingleThreadScheduledExecutor()
+    private var multiplayerTask: ScheduledFuture<*>? = null
+    private var multiplayerUrl = ""
+    private var multiplayerRoom = ""
+    private val playerId = UUID.randomUUID().toString().replace("-", "").take(12)
+    private var remotePlayers = 0
+    private var opponentScore = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -128,6 +146,11 @@ class MainActivity : Activity(), GLSurfaceView.Renderer {
             modes.addView(b)
         }
         hud.addView(modes)
+        val multiplayer = Button(this).apply {
+            text = "MULTIPLAYER ROOM"
+            setOnClickListener { showMultiplayerSetup() }
+        }
+        hud.addView(multiplayer)
         val params = FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.TOP or Gravity.START)
         root.addView(hud, params)
         val fire = Button(this).apply {
