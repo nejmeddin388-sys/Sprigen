@@ -12,36 +12,48 @@ using UnityEngine.UI;
 namespace Sprigen
 {
     /// <summary>
-    /// Two-player online connection using Unity Relay + Netcode for GameObjects.
-    /// Requires com.unity.services.multiplayer and com.unity.netcode.gameobjects.
-    /// Add a NetworkManager with UnityTransport to the scene and assign the UI fields.
+    /// Relay room flow plus a lightweight lobby HUD.
+    /// Assign the optional UI fields in the Inspector. Requires Unity Services,
+    /// Relay, Netcode for GameObjects, a NetworkManager and UnityTransport.
     /// </summary>
     public class MultiplayerRoomManager : MonoBehaviour
     {
-        [Header("UI")]
+        [Header("Room UI")]
         [SerializeField] private InputField joinCodeInput;
         [SerializeField] private Text joinCodeLabel;
         [SerializeField] private Text statusLabel;
         [SerializeField] private Button hostButton;
         [SerializeField] private Button joinButton;
+        [SerializeField] private Button leaveButton;
+        [SerializeField] private Button copyCodeButton;
 
-        [Header("Room")]
+        [Header("Lobby HUD")]
+        [SerializeField] private Text connectionStateLabel;
+        [SerializeField] private Text playerCountLabel;
         [SerializeField, Min(1)] private int maxJoiningPlayers = 1;
         [SerializeField] private string connectionType = "dtls";
 
         private bool servicesReady;
         private bool busy;
+        private string activeJoinCode = string.Empty;
+        private NetworkManager subscribedNetworkManager;
 
         private void Awake()
         {
             if (hostButton != null) hostButton.onClick.AddListener(HostRoom);
             if (joinButton != null) joinButton.onClick.AddListener(JoinRoom);
+            if (leaveButton != null) leaveButton.onClick.AddListener(LeaveRoom);
+            if (copyCodeButton != null) copyCodeButton.onClick.AddListener(CopyJoinCode);
+            RefreshLobbyHud();
         }
 
         private void OnDestroy()
         {
             if (hostButton != null) hostButton.onClick.RemoveListener(HostRoom);
             if (joinButton != null) joinButton.onClick.RemoveListener(JoinRoom);
+            if (leaveButton != null) leaveButton.onClick.RemoveListener(LeaveRoom);
+            if (copyCodeButton != null) copyCodeButton.onClick.RemoveListener(CopyJoinCode);
+            UnsubscribeNetworkEvents();
         }
 
         public async void HostRoom()
@@ -58,13 +70,15 @@ namespace Sprigen
 
                 var allocation = await RelayService.Instance.CreateAllocationAsync(maxJoiningPlayers);
                 transport.SetRelayServerData(AllocationUtils.ToRelayServerData(allocation, connectionType));
-                var code = await RelayService.Instance.GetJoinCodeAsync(allocation.AllocationId);
+                activeJoinCode = await RelayService.Instance.GetJoinCodeAsync(allocation.AllocationId);
 
+                SubscribeNetworkEvents(networkManager);
                 if (!networkManager.StartHost())
                     throw new InvalidOperationException("Netcode could not start the host.");
 
-                if (joinCodeLabel != null) joinCodeLabel.text = "Room code: " + code;
+                if (joinCodeLabel != null) joinCodeLabel.text = "Room code: " + activeJoinCode;
                 SetStatus("Room created. Share the code with your friend.");
+                RefreshLobbyHud();
             }
             catch (Exception exception)
             {
@@ -96,10 +110,14 @@ namespace Sprigen
                 var allocation = await RelayService.Instance.JoinAllocationAsync(code);
                 transport.SetRelayServerData(AllocationUtils.ToRelayServerData(allocation, connectionType));
 
+                SubscribeNetworkEvents(networkManager);
                 if (!networkManager.StartClient())
                     throw new InvalidOperationException("Netcode could not start the client.");
 
+                activeJoinCode = code;
+                if (joinCodeLabel != null) joinCodeLabel.text = "Room code: " + code;
                 SetStatus("Connecting to room...");
+                RefreshLobbyHud();
             }
             catch (Exception exception)
             {
@@ -112,11 +130,26 @@ namespace Sprigen
         public void LeaveRoom()
         {
             var networkManager = NetworkManager.Singleton;
+            UnsubscribeNetworkEvents();
             if (networkManager != null && networkManager.IsListening)
                 networkManager.Shutdown();
 
+            activeJoinCode = string.Empty;
             if (joinCodeLabel != null) joinCodeLabel.text = string.Empty;
             SetStatus("Disconnected.");
+            RefreshLobbyHud();
+        }
+
+        public void CopyJoinCode()
+        {
+            if (string.IsNullOrEmpty(activeJoinCode))
+            {
+                SetStatus("There is no room code to copy yet.");
+                return;
+            }
+
+            GUIUtility.systemCopyBuffer = activeJoinCode;
+            SetStatus("Room code copied: " + activeJoinCode);
         }
 
         private bool CanStart()
@@ -156,11 +189,61 @@ namespace Sprigen
                 await AuthenticationService.Instance.SignInAnonymouslyAsync();
         }
 
+        private void SubscribeNetworkEvents(NetworkManager networkManager)
+        {
+            UnsubscribeNetworkEvents();
+            subscribedNetworkManager = networkManager;
+            subscribedNetworkManager.OnClientConnectedCallback += OnClientConnected;
+            subscribedNetworkManager.OnClientDisconnectCallback += OnClientDisconnected;
+        }
+
+        private void UnsubscribeNetworkEvents()
+        {
+            if (subscribedNetworkManager == null) return;
+            subscribedNetworkManager.OnClientConnectedCallback -= OnClientConnected;
+            subscribedNetworkManager.OnClientDisconnectCallback -= OnClientDisconnected;
+            subscribedNetworkManager = null;
+        }
+
+        private void OnClientConnected(ulong clientId)
+        {
+            SetStatus(clientId == NetworkManager.Singleton.LocalClientId
+                ? "Connected to multiplayer room."
+                : "A player joined the room.");
+            RefreshLobbyHud();
+        }
+
+        private void OnClientDisconnected(ulong clientId)
+        {
+            SetStatus("A player disconnected.");
+            RefreshLobbyHud();
+        }
+
+        private void RefreshLobbyHud()
+        {
+            var networkManager = NetworkManager.Singleton;
+            bool listening = networkManager != null && networkManager.IsListening;
+            int playerCount = listening ? networkManager.ConnectedClientsIds.Count : 0;
+
+            if (connectionStateLabel != null)
+                connectionStateLabel.text = listening
+                    ? (networkManager.IsHost ? "Room active (Host)" : "Connected")
+                    : "Not connected";
+
+            if (playerCountLabel != null)
+                playerCountLabel.text = "Players: " + playerCount + "/" + (maxJoiningPlayers + 1);
+
+            if (leaveButton != null) leaveButton.interactable = listening;
+            if (copyCodeButton != null) copyCodeButton.interactable = !string.IsNullOrEmpty(activeJoinCode);
+        }
+
         private void SetBusy(bool value, string message = null)
         {
             busy = value;
             if (hostButton != null) hostButton.interactable = !value;
             if (joinButton != null) joinButton.interactable = !value;
+            if (leaveButton != null) leaveButton.interactable = !value &&
+                NetworkManager.Singleton != null && NetworkManager.Singleton.IsListening;
             if (!string.IsNullOrEmpty(message)) SetStatus(message);
         }
 
