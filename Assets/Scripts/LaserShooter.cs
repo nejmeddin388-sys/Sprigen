@@ -19,6 +19,9 @@ namespace Sprigen
 
         private float beamTimer;
 
+        public int HitCount { get; private set; }
+        public string LastHitLabel { get; private set; } = "";
+
         private void Awake()
         {
             if (aimCamera == null)
@@ -61,18 +64,34 @@ namespace Sprigen
             {
                 endPoint = hit.point;
 
+                bool validTargetHit = false;
                 MultiplayerPlayerAvatar multiplayerPlayer =
                     hit.collider.GetComponentInParent<MultiplayerPlayerAvatar>();
                 if (multiplayerPlayer != null && !multiplayerPlayer.IsOwner)
+                {
                     multiplayerPlayer.RequestDamage(shotDamage);
+                    validTargetHit = true;
+                    LastHitLabel = "PLAYER";
+                }
 
                 TrainingTarget trainingTarget = hit.collider.GetComponentInParent<TrainingTarget>();
                 if (trainingTarget != null)
+                {
                     trainingTarget.TakeHit(shotDamage);
+                    validTargetHit = true;
+                    LastHitLabel = "TARGET";
+                }
 
                 SoloEnemy soloEnemy = hit.collider.GetComponentInParent<SoloEnemy>();
                 if (soloEnemy != null)
+                {
                     soloEnemy.TakeHit(shotDamage);
+                    validTargetHit = true;
+                    LastHitLabel = "ENEMY";
+                }
+
+                if (validTargetHit)
+                    HitCount++;
 
                 PlayEffect(impactEffectPrefab, hit.point, Quaternion.LookRotation(hit.normal));
                 if (impactSound != null && audioSource != null)
