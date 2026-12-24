@@ -16,6 +16,7 @@ import android.opengl.GLSurfaceView
 import android.os.Bundle
 import android.view.Gravity
 import android.view.MotionEvent
+import android.view.Surface
 import android.view.View
 import android.text.InputType
 import android.widget.Button
@@ -71,6 +72,8 @@ class MainActivity : Activity(), GLSurfaceView.Renderer, SensorEventListener {
     private var rotationSensor: Sensor? = null
     @Volatile private var phoneYaw = 0f
     @Volatile private var phonePitch = 0f
+    @Volatile private var worldCenterYaw = 0f
+    @Volatile private var worldCenterPitch = 0f
     private var lastDroneUpdate = 0L
     private val horizontalHalfFov = 0.72f
     private val verticalHalfFov = 0.43f
@@ -245,6 +248,8 @@ class MainActivity : Activity(), GLSurfaceView.Renderer, SensorEventListener {
     }
 
     private fun resetGame() {
+        worldCenterYaw = phoneYaw
+        worldCenterPitch = phonePitch
         targets.clear(); score = 0; wave = 1; shots = 0; hits = 0; ammo = 8; streak = 0
         scoreView.text = "SCORE 0"; ammoView.text = "AMMO 8 / 8"
         spawnTargets(if (mode == "SOLO") 3 else 4)
@@ -262,8 +267,8 @@ class MainActivity : Activity(), GLSurfaceView.Renderer, SensorEventListener {
             val p = spots[(i + wave - 1 + offset) % spots.size]
             val speed = if (mode == "SOLO") 0.10f else 0.055f
             targets.add(Target(
-                phoneYaw + p.first,
-                phonePitch + p.second,
+                worldCenterYaw + p.first,
+                worldCenterPitch + p.second,
                 (if (i % 2 == 0) 1f else -1f) * speed * (0.65f + (i % 3) * 0.25f),
                 (if (i % 3 == 0) -1f else 1f) * speed * 0.35f,
                 i * 1.7f + wave
@@ -298,10 +303,18 @@ class MainActivity : Activity(), GLSurfaceView.Renderer, SensorEventListener {
 
     override fun onSensorChanged(event: SensorEvent) {
         if (event.sensor.type != Sensor.TYPE_ROTATION_VECTOR) return
-        val matrix = FloatArray(9)
+        val rotationMatrix = FloatArray(9)
+        val remappedMatrix = FloatArray(9)
         val orientation = FloatArray(3)
-        SensorManager.getRotationMatrixFromVector(matrix, event.values)
-        SensorManager.getOrientation(matrix, orientation)
+        SensorManager.getRotationMatrixFromVector(rotationMatrix, event.values)
+        val (axisX, axisY) = when (windowManager.defaultDisplay.rotation) {
+            Surface.ROTATION_90 -> Pair(SensorManager.AXIS_Y, SensorManager.AXIS_MINUS_X)
+            Surface.ROTATION_180 -> Pair(SensorManager.AXIS_MINUS_X, SensorManager.AXIS_MINUS_Y)
+            Surface.ROTATION_270 -> Pair(SensorManager.AXIS_MINUS_Y, SensorManager.AXIS_X)
+            else -> Pair(SensorManager.AXIS_X, SensorManager.AXIS_Y)
+        }
+        SensorManager.remapCoordinateSystem(rotationMatrix, axisX, axisY, remappedMatrix)
+        SensorManager.getOrientation(remappedMatrix, orientation)
         phoneYaw = orientation[0]
         phonePitch = orientation[1]
     }
@@ -367,7 +380,20 @@ class MainActivity : Activity(), GLSurfaceView.Renderer, SensorEventListener {
             val chosen = sizes.minByOrNull { kotlin.math.abs(it.width * 1f / it.height - 16f / 9f) }
             if (chosen != null) params.setPreviewSize(chosen.width, chosen.height)
             cam.parameters = params
-            cam.setDisplayOrientation(0)
+            val info = Camera.CameraInfo()
+            Camera.getCameraInfo(0, info)
+            val degrees = when (windowManager.defaultDisplay.rotation) {
+                Surface.ROTATION_90 -> 90
+                Surface.ROTATION_180 -> 180
+                Surface.ROTATION_270 -> 270
+                else -> 0
+            }
+            val displayOrientation = if (info.facing == Camera.CameraInfo.CAMERA_FACING_FRONT) {
+                (360 - (info.orientation + degrees) % 360) % 360
+            } else {
+                (info.orientation - degrees + 360) % 360
+            }
+            cam.setDisplayOrientation(displayOrientation)
             cam.startPreview()
             camera = cam; surfaceTexture = st
         } catch (e: Exception) {
