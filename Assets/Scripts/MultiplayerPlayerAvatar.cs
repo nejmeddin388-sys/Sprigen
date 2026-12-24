@@ -118,7 +118,11 @@ namespace Sprigen
                 {
                     var attackerAvatar = attacker.PlayerObject.GetComponent<MultiplayerPlayerAvatar>();
                     if (attackerAvatar != null)
+                    {
                         attackerAvatar.AddScoreServer(1);
+                        if (MultiplayerRoundManager.Instance != null)
+                            MultiplayerRoundManager.Instance.HandleElimination(OwnerClientId, attackerId);
+                    }
                 }
             }
         }
@@ -127,6 +131,24 @@ namespace Sprigen
         {
             if (IsServer && points > 0)
                 score.Value += points;
+        }
+
+        public void ServerRespawn(Vector3 worldOffset)
+        {
+            if (!IsServer) return;
+            defeated = false;
+            health.Value = Mathf.Max(1, startingHealth);
+            transform.position += worldOffset;
+            RefreshCombatHud();
+        }
+
+        public void ServerResetForNewRound()
+        {
+            if (!IsServer) return;
+            defeated = false;
+            health.Value = Mathf.Max(1, startingHealth);
+            score.Value = 0;
+            RefreshCombatHud();
         }
 
         private void OnHealthChanged(int previous, int current) => RefreshCombatHud();
