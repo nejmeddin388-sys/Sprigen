@@ -34,6 +34,7 @@ class MainActivity : Activity(), GLSurfaceView.Renderer {
     private lateinit var status: TextView
     private lateinit var scoreView: TextView
     private lateinit var targetsView: TextView
+    private lateinit var ammoView: TextView
     private var session: Session? = null
     private var textureId = -1
     private var score = 0
@@ -107,7 +108,7 @@ class MainActivity : Activity(), GLSurfaceView.Renderer {
         hud.addView(status)
         hud.addView(scoreView)
         hud.addView(targetsView)
-        val ammoView = TextView(this).apply {
+        ammoView = TextView(this).apply {
             text = "AMMO 8 / 8"
             textSize = 15f
             setTextColor(0xFFFFD166.toInt())
@@ -133,13 +134,8 @@ class MainActivity : Activity(), GLSurfaceView.Renderer {
             text = "FIRE"
             textSize = 18f
             setOnClickListener {
-                if (ammo > 0) {
-                    ammo--
-                    ammoView.text = "AMMO $ammo / 8"
-                    taps.add(Pair(0.5f, 0.5f))
-                } else {
-                    status.text = "MAGAZINE EMPTY • Press RELOAD"
-                }
+                if (ammo > 0) taps.add(Pair(0.5f, 0.5f))
+                else status.text = "MAGAZINE EMPTY • Press RELOAD"
             }
         }
         val fireParams = FrameLayout.LayoutParams(170, 110, Gravity.BOTTOM or Gravity.RIGHT)
@@ -171,6 +167,7 @@ class MainActivity : Activity(), GLSurfaceView.Renderer {
         hits = 0
         ammo = 8
         streak = 0
+        ammoView.text = "AMMO $ammo / 8"
         scoreView.text = "SCORE 0"
         targetsView.text = "TARGETS 0  •  WAVE 1"
         status.text = "Scan a flat surface to create your first targets"
@@ -316,6 +313,7 @@ class MainActivity : Activity(), GLSurfaceView.Renderer {
                     continue
                 }
                 ammo--
+                ammoView.post { ammoView.text = "AMMO $ammo / 8" }
                 shots++
                 val targetIndex = targets.indexOfFirst { target ->
                     if (target.anchor.trackingState != TrackingState.TRACKING) false
@@ -358,7 +356,6 @@ class MainActivity : Activity(), GLSurfaceView.Renderer {
                 }
             }
             targetsView.post { targetsView.text = "TARGETS ${targets.size}  •  WAVE $wave  •  SHOTS $shots" }
-            ammoViewSafeUpdate()
         } catch (_: Exception) {
             // ARCore can briefly throw while tracking or the camera is changing state.
         }
@@ -446,8 +443,6 @@ class MainActivity : Activity(), GLSurfaceView.Renderer {
         GLES20.glDisableVertexAttribArray(overlayPosition)
     }
 
-
-    private fun ammoViewSafeUpdate() { runOnUiThread { /* HUD refresh is driven by FIRE and RELOAD controls */ } }
 
     private fun drawSphere(pose: Pose, radius: Float, red: Float, green: Float, blue: Float) {
         pose.toMatrix(modelMatrix, 0)
