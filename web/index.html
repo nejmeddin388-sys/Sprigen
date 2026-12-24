@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#07111f"><title>Sprigen AR</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="game">
+  <header><div class="brand">SPRIGEN <span>AR</span></div><div id="status">READY</div></header>
+  <main>
+    <section id="menu" class="panel">
+      <div class="eyebrow">AUGMENTED REALITY LASER TAG</div>
+      <h1>ENTER THE<br><em>ARENA</em></h1>
+      <p>Choose a mode, start your camera and hit the targets.</p>
+      <button class="primary" id="startTraining">TRAINING</button>
+      <button class="primary alt" id="startSolo">SOLO SURVIVAL</button>
+      <button class="ghost" id="startPreview">3D PREVIEW (NO AR)</button>
+      <small>AR mode requires HTTPS, Chrome on Android and an ARCore-compatible phone.</small>
+    </section>
+    <section id="hud" hidden>
+      <div class="stats"><div><small>HEALTH</small><b id="health">100</b></div><div><small>SCORE</small><b id="score">0</b></div><div><small>WAVE</small><b id="wave">1</b></div></div>
+      <div id="message">AIM AT A TARGET</div>
+      <div class="controls"><button id="weapon">PULSE</button><button id="reload">RELOAD</button><b id="ammo">30 / 90</b></div>
+      <button id="fire" aria-label="Fire laser">FIRE</button>
+      <button id="exit" class="exit">EXIT</button>
+    </section>
+    <section id="unsupported" class="panel" hidden><h2>AR NOT AVAILABLE</h2><p>Your browser or device does not currently support immersive AR. You can still use 3D Preview.</p><button id="fallbackPreview" class="primary">OPEN 3D PREVIEW</button></section>
+  </main>
+</div>
+<script type="module" src="app.js"></script>
+</body></html>
