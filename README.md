@@ -18,6 +18,7 @@ An Android augmented-reality laser-tag game prototype built with Unity.
 - `SoloWaveManager.cs` — arena-based Solo waves, score, HUD, and restart.
 - `MultiplayerRoomManager.cs` — Unity Services sign-in, Relay room creation/join, connection status, player count, leave, and room-code copy.
 - `MultiplayerPlayerSpawner.cs` — server-side player avatar spawning.
+- `MultiplayerSkinSelector.cs` — local skin preview and saved pre-match selection.
 - `MultiplayerPlayerAvatar.cs` — arena-relative player pose sync, network health/score, and damage handling.
 - `MultiplayerRoundManager.cs` — elimination target, delayed health reset, winner announcement, and host restart.
 
@@ -38,17 +39,18 @@ An Android augmented-reality laser-tag game prototype built with Unity.
 ## Multiplayer setup
 1. Add a scene GameObject with Netcode `NetworkManager` and `UnityTransport`. Configure Unity Transport to use Relay.
 2. Add `MultiplayerRoomManager.cs` to a scene object. Assign the join-code InputField, room-code Text, status Text, Host and Join buttons. Optionally assign Leave and Copy Code buttons, plus the connection-state and player-count Text fields. The script wires assigned buttons automatically; Copy Code copies the active Relay code to the device clipboard.
-3. Create a player avatar prefab with a `NetworkObject`, `MultiplayerPlayerAvatar.cs`, and a visible child model. Add a Collider to the visible model so raycasts can hit it. Register this prefab in the NetworkManager's Network Prefabs list.
+3. Create a player avatar prefab with a `NetworkObject`, `MultiplayerPlayerAvatar.cs`, and a visible child model. For skins, create one child GameObject per character appearance and assign them in the avatar's `skinVisuals` array; keep them under the visual root. Add a Collider to the visible model so raycasts can hit it. Register this prefab in the NetworkManager's Network Prefabs list.
 4. Add `MultiplayerPlayerSpawner.cs` to a scene object. Assign the player prefab and the scene's `ARPlacementController`.
 5. Add a scene GameObject with `NetworkObject` and `MultiplayerRoundManager.cs`. Assign the round status and winner Text fields and configure the eliminations needed to win. Connect a host-only restart button to `RequestRestartRound()`.
 6. Optionally add a world-space Canvas to the player prefab with HP Text, Score Text, and a Slider, then assign these fields on `MultiplayerPlayerAvatar.cs`.
-7. Both phones must manually place and align their AR arenas to the same physical origin and rotation. The current prototype does not perform automatic shared-world mapping.
-8. Test with two ARCore-supported Android devices. One player hosts and shares the room code; the other joins using that code.
+7. Add `MultiplayerSkinSelector.cs` to the pre-match selection panel. Assign preview GameObjects (one per skin), Previous/Next buttons, and an optional name Text. Use the same skin order in the avatar prefab's `skinVisuals` array on every device. The chosen index is saved locally and synchronized by the server when the player avatar spawns.
+8. Both phones must manually place and align their AR arenas to the same physical origin and rotation. The current prototype does not perform automatic shared-world mapping.
+9. Test with two ARCore-supported Android devices. One player hosts and shares the room code; the other joins using that code.
 
 ## Multiplayer prototype limitations
 - Hit validation is a starter safeguard: the server checks that the sender has a live avatar, rejects self-damage and excessive distance, and rate-limits hits. It still does not verify the actual camera ray, line of sight, or weapon aim, so it is not cheat-proof.
 - Arena alignment is manual; no cloud anchors or shared spatial mapping are implemented.
-- Player avatars use a simple visible model and interpolated remote pose updates; animation, robust spawn placement, reconnect handling, and full round lifecycle polish remain future work.
+- Player avatars use interpolated remote pose updates and synchronized selectable skin variants; custom 3D skin assets, animation, robust spawn placement, reconnect handling, and full round lifecycle polish remain future work.
 - The room flow depends on Unity Services configuration and package/API compatibility in the chosen Unity Editor version.
 
 ## Android build
