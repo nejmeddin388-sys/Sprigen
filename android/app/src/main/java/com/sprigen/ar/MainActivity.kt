@@ -280,19 +280,8 @@ class MainActivity : Activity(), GLSurfaceView.Renderer, SensorEventListener {
     }
 
     private fun targetScreenPosition(target: Target, now: Long): Pair<Float, Float>? {
-        val dt = ((now - lastDroneUpdate).coerceAtLeast(0L) / 1_000_000_000f).coerceAtMost(0.05f)
-        if (dt > 0f) {
-            target.azimuth += target.azimuthSpeed * dt
-            target.elevation += target.elevationSpeed * dt
-            if (abs(wrapAngle(target.azimuth - worldCenterYaw)) > 0.62f) target.azimuthSpeed *= -1f
-            if (abs(target.elevation - worldCenterPitch) > 0.42f) target.elevationSpeed *= -1f
-        }
-        val dx = wrapAngle(target.azimuth - phoneYaw)
-        val dy = target.elevation - phonePitch
-        val x = -dx / horizontalHalfFov
-        val y = dy / verticalHalfFov
-        if (x !in -1.15f..1.15f || y !in -1.15f..1.15f) return null
-        return Pair(x, y)
+        // Targets are static world points: only phone orientation changes their screen position.
+        return targetScreenPositionNoUpdate(target)
     }
 
     override fun onSensorChanged(event: SensorEvent) {
@@ -499,7 +488,6 @@ class MainActivity : Activity(), GLSurfaceView.Renderer, SensorEventListener {
         val s = scale * 1.18f
         val arm = 0.090f * s
         val rotor = 0.032f * s
-        val spin = (now / 52000000.0 + phase).toFloat()
         val pods = arrayOf(
             Pair(cx - arm, cy + arm * 0.72f),
             Pair(cx + arm, cy + arm * 0.72f),
@@ -515,17 +503,14 @@ class MainActivity : Activity(), GLSurfaceView.Renderer, SensorEventListener {
             drawLines(floatArrayOf(cx, cy, p.first, p.second), GLES20.GL_LINES, 0.05f, 0.82f, 1f, 1f, 2f)
         }
 
-        // Four armored motor housings and animated twin-blade rotors.
-        pods.forEachIndexed { i, p ->
+        // Four armored motor housings with completely static rotor blades.
+        pods.forEach { p ->
             drawRing(p.first, p.second, rotor * 1.28f, 0.015f, 0.08f, 0.13f, 1f, 6f)
             drawRing(p.first, p.second, rotor, 0.10f, 0.88f, 1f, 1f, 2.5f)
-            val a = spin + i * 0.72f
-            val dx = cos(a.toDouble()).toFloat() * rotor * 1.48f
-            val dy = sin(a.toDouble()).toFloat() * rotor * 1.48f
-            val px = cos((a + Math.PI / 2.0)).toFloat() * rotor * 0.30f
-            val py = sin((a + Math.PI / 2.0)).toFloat() * rotor * 0.30f
-            drawLines(floatArrayOf(p.first - dx - px, p.second - dy - py,
-                p.first + dx + px, p.second + dy + py), GLES20.GL_LINES, 0.75f, 0.96f, 1f, 0.95f, 3f)
+            drawLines(floatArrayOf(p.first - rotor * 1.48f, p.second,
+                p.first + rotor * 1.48f, p.second), GLES20.GL_LINES, 0.75f, 0.96f, 1f, 0.95f, 3f)
+            drawLines(floatArrayOf(p.first, p.second - rotor * 1.48f,
+                p.first, p.second + rotor * 1.48f), GLES20.GL_LINES, 0.75f, 0.96f, 1f, 0.95f, 3f)
             drawRing(p.first, p.second, rotor * 0.22f, 1f, 0.68f, 0.16f, 1f, 2f)
         }
 
