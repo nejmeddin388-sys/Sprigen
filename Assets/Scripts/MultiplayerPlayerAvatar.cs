@@ -63,7 +63,8 @@ namespace Sprigen
 
             health.OnValueChanged += OnHealthChanged;
             score.OnValueChanged += OnScoreChanged;
-            arenaLocalPosition.OnValueChanged += OnPoseChanged;\n            RefreshCombatHud();
+            arenaLocalPosition.OnValueChanged += OnPoseChanged;
+            RefreshCombatHud();
             arenaLocalYaw.OnValueChanged += OnYawChanged;
 
             if (IsOwner)
