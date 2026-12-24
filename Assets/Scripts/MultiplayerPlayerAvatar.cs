@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Unity.Netcode;
 using UnityEngine;
 using UnityEngine.UI;
@@ -22,6 +23,10 @@ namespace Sprigen
         [SerializeField] private Text healthLabel;
         [SerializeField] private Text scoreLabel;
         [SerializeField] private Slider healthSlider;
+        [Header("Server-side hit validation")]
+        [SerializeField] private float maximumHitDistance = 20f;
+        [SerializeField] private float minimumHitInterval = 0.25f;
+        private readonly Dictionary<ulong, float> lastHitTimeByClient = new Dictionary<ulong, float>();
 
         private readonly NetworkVariable<int> health =
             new NetworkVariable<int>(100, NetworkVariableReadPermission.Everyone,
@@ -103,11 +108,29 @@ namespace Sprigen
         [ServerRpc(RequireOwnership = false)]
         private void ApplyDamageServerRpc(int amount, ServerRpcParams rpcParams = default)
         {
-            if (amount <= 0 || health.Value <= 0) return;
+            if (amount <= 0 || health.Value <= 0 || defeated) return;
 
             ulong attackerId = rpcParams.Receive.SenderClientId;
-            if (attackerId == OwnerClientId) return; // No self-damage.
+            if (attackerId == OwnerClientId || NetworkManager.Singleton == null) return;
 
+            // Only a connected player with a live avatar may deal damage.
+            if (!NetworkManager.Singleton.ConnectedClients.TryGetValue(attackerId, out var attackerClient) ||
+                attackerClient.PlayerObject == null) return;
+
+            var attackerAvatar = attackerClient.PlayerObject.GetComponent<MultiplayerPlayerAvatar>();
+            if (attackerAvatar == null || attackerAvatar.defeated || attackerAvatar.health.Value <= 0) return;
+
+            // Basic server-side distance and fire-rate checks.
+            float maxDistance = Mathf.Max(1f, maximumHitDistance);
+            if (Vector3.Distance(attackerClient.PlayerObject.transform.position, transform.position) > maxDistance)
+                return;
+
+            float now = Time.unscaledTime;
+            float interval = Mathf.Max(0.05f, minimumHitInterval);
+            if (lastHitTimeByClient.TryGetValue(attackerId, out float lastHit) &&
+                now - lastHit < interval) return;
+
+            lastHitTimeByClient[attackerId] = now;
             health.Value = Mathf.Max(0, health.Value - Mathf.Clamp(amount, 1, 25));
 
             if (health.Value == 0 && !defeated)
