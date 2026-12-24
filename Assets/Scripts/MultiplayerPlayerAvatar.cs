@@ -17,6 +17,7 @@ namespace Sprigen
         [SerializeField] private Transform localCamera;
         [SerializeField] private GameObject visualRoot;
         [SerializeField] private float sendRate = 15f;
+        [SerializeField] private float remotePoseSmoothTime = 0.08f;
         [SerializeField] private Vector3 cameraForwardOffset = new Vector3(0f, 0f, 1.5f);
         [Header("Multiplayer combat HUD")]
         [SerializeField] private int startingHealth = 100;
@@ -44,6 +45,7 @@ namespace Sprigen
                 NetworkVariableWritePermission.Owner);
 
         private float sendTimer;
+        private Vector3 remotePositionVelocity;
         private Renderer[] cachedRenderers;
 
         public void ConfigureLocalReferences(ARPlacementController placement, Transform cameraTransform)
@@ -239,8 +241,13 @@ namespace Sprigen
             Transform arena = arenaPlacement.ArenaTransform;
             if (arena == null) return;
 
-            transform.position = arena.TransformPoint(arenaLocalPosition.Value);
-            transform.rotation = arena.rotation * Quaternion.Euler(0f, arenaLocalYaw.Value, 0f);
+            Vector3 targetPosition = arena.TransformPoint(arenaLocalPosition.Value);
+            Quaternion targetRotation = arena.rotation * Quaternion.Euler(0f, arenaLocalYaw.Value, 0f);
+            float smoothTime = Mathf.Max(0.01f, remotePoseSmoothTime);
+            transform.position = Vector3.SmoothDamp(
+                transform.position, targetPosition, ref remotePositionVelocity, smoothTime);
+            transform.rotation = Quaternion.Slerp(
+                transform.rotation, targetRotation, 1f - Mathf.Exp(-Time.deltaTime / smoothTime));
         }
 
         private void OnPoseChanged(Vector3 previous, Vector3 current) => ApplyNetworkPose();
