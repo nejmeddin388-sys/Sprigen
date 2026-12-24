@@ -265,14 +265,8 @@ class MainActivity : Activity(), GLSurfaceView.Renderer, SensorEventListener {
         val offset = (System.nanoTime() % spots.size).toInt()
         repeat(count.coerceAtMost(spots.size)) { i ->
             val p = spots[(i + wave - 1 + offset) % spots.size]
-            val speed = if (mode == "SOLO") 0.10f else 0.055f
-            targets.add(Target(
-                worldCenterYaw + p.first,
-                worldCenterPitch + p.second,
-                (if (i % 2 == 0) 1f else -1f) * speed * (0.65f + (i % 3) * 0.25f),
-                (if (i % 3 == 0) -1f else 1f) * speed * 0.35f,
-                i * 1.7f + wave
-            ))
+            // Fixed world bearings: phone rotation moves the targets across the camera view.
+            targets.add(Target(worldCenterYaw + p.first, worldCenterPitch + p.second, 0f, 0f, i * 1.7f + wave))
         }
         lastDroneUpdate = System.nanoTime()
         updateTargetsLabel()
@@ -433,24 +427,16 @@ class MainActivity : Activity(), GLSurfaceView.Renderer, SensorEventListener {
         GLES20.glEnable(GLES20.GL_BLEND)
         GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
         val now = System.nanoTime()
-        val droneDt = if (lastDroneUpdate == 0L) 0f else ((now - lastDroneUpdate).coerceAtLeast(0L) / 1_000_000_000f).coerceAtMost(0.05f)
-        lastDroneUpdate = now
         targets.forEach { target ->
-            target.azimuth += target.azimuthSpeed * droneDt
-            target.elevation += target.elevationSpeed * droneDt
-            if (abs(wrapAngle(target.azimuth - worldCenterYaw)) > 0.62f) target.azimuthSpeed *= -1f
-            if (abs(target.elevation - worldCenterPitch) > 0.42f) target.elevationSpeed *= -1f
             val screen = targetScreenPositionNoUpdate(target) ?: return@forEach
-            val hover = 0.006f * sin(now / 180000000.0 + target.phase).toFloat()
-            drawDrone(screen.first, screen.second + hover, 1f, target.phase, now)
+            drawDrone(screen.first, screen.second, 1f, target.phase, now)
         }
         drawLines(floatArrayOf(-0.025f,0f, 0.025f,0f, 0f,-0.04f, 0f,0.04f), GLES20.GL_LINES, 1f,1f,1f,0.8f,2f)
-        if (System.nanoTime() < laserUntil) drawLines(floatArrayOf(0f,-0.82f,laserX,laserY), GLES20.GL_LINES, 1f,0.08f,0.04f,1f,5f)
+        drawWeapon()
         while (true) {
             val tap = taps.poll() ?: break
             val x = tap.first * 2f - 1f
             val y = 1f - tap.second * 2f
-            laserX = x; laserY = y; laserUntil = System.nanoTime() + 180000000L
             if (ammo <= 0) { status.post { status.text = "MAGAZINE EMPTY • Press RELOAD" }; continue }
             ammo--; shots++
             ammoView.post { ammoView.text = "AMMO $ammo / 8" }
@@ -579,6 +565,17 @@ class MainActivity : Activity(), GLSurfaceView.Renderer, SensorEventListener {
         drawRing(cx + 0.034f*s, cy - 0.012f*s, 0.006f*s, 0.10f, 1f, 0.62f, 1f, 3f)
         drawLines(floatArrayOf(cx - 0.014f*s, cy - 0.039f*s, cx + 0.014f*s, cy - 0.039f*s),
             GLES20.GL_LINES, 0.08f, 0.72f, 1f, 1f, 3f)
+    }
+
+    // Compact first-person sci-fi blaster held at the bottom of the view.
+    private fun drawWeapon() {
+        val y = -0.78f
+        drawLines(floatArrayOf(-0.045f,y+0.01f, -0.018f,y-0.10f, 0.025f,y-0.10f, 0.052f,y+0.01f), GLES20.GL_TRIANGLE_FAN, 0.025f,0.07f,0.12f,1f,1f)
+        drawLines(floatArrayOf(-0.11f,y+0.035f, -0.075f,y+0.095f, 0.075f,y+0.095f, 0.11f,y+0.035f, 0.075f,y-0.005f, -0.075f,y-0.005f), GLES20.GL_TRIANGLE_FAN, 0.018f,0.09f,0.15f,1f,1f)
+        drawLines(floatArrayOf(-0.11f,y+0.035f, -0.075f,y+0.095f, 0.075f,y+0.095f, 0.11f,y+0.035f, 0.075f,y-0.005f, -0.075f,y-0.005f), GLES20.GL_LINE_LOOP, 0.15f,0.88f,1f,1f,2.5f)
+        drawLines(floatArrayOf(-0.038f,y+0.09f, -0.026f,y+0.16f, 0.026f,y+0.16f, 0.038f,y+0.09f), GLES20.GL_TRIANGLE_FAN, 0.04f,0.20f,0.30f,1f,1f)
+        drawLines(floatArrayOf(-0.026f,y+0.16f, 0.026f,y+0.16f), GLES20.GL_LINES, 0.25f,0.95f,1f,1f,3f)
+        drawRing(0f,y+0.04f,0.018f,0.08f,0.82f,1f,1f,2.5f)
     }
 
     private fun drawRing(cx: Float, cy: Float, radius: Float, r: Float, g: Float, b: Float, a: Float, width: Float) {
