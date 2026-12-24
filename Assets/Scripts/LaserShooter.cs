@@ -6,6 +6,7 @@ namespace Sprigen
     {
         [SerializeField] private Camera aimCamera;
         [SerializeField] private float range = 40f;
+        [SerializeField] private LaserWeaponSystem weaponSystem;
         [SerializeField] private int damage = 1;
         [SerializeField] private LineRenderer laserLine;
         [SerializeField] private float beamDuration = 0.08f;
@@ -45,30 +46,33 @@ namespace Sprigen
                 return;
             }
 
+            if (weaponSystem != null && !weaponSystem.TryConsumeShot()) return;
+            int shotDamage = weaponSystem != null && weaponSystem.Current != null ? weaponSystem.Current.damage : damage;
+            float shotRange = weaponSystem != null && weaponSystem.Current != null ? weaponSystem.Current.range : range;
             Vector3 origin = aimCamera.transform.position;
             Vector3 direction = aimCamera.transform.forward;
-            Vector3 endPoint = origin + direction * range;
+            Vector3 endPoint = origin + direction * shotRange;
 
             PlayEffect(muzzleEffectPrefab, origin + direction * 0.25f, aimCamera.transform.rotation);
             if (shotSound != null && audioSource != null)
                 audioSource.PlayOneShot(shotSound);
 
-            if (Physics.Raycast(origin, direction, out RaycastHit hit, range))
+            if (Physics.Raycast(origin, direction, out RaycastHit hit, shotRange))
             {
                 endPoint = hit.point;
 
                 MultiplayerPlayerAvatar multiplayerPlayer =
                     hit.collider.GetComponentInParent<MultiplayerPlayerAvatar>();
                 if (multiplayerPlayer != null && !multiplayerPlayer.IsOwner)
-                    multiplayerPlayer.RequestDamage(damage);
+                    multiplayerPlayer.RequestDamage(shotDamage);
 
                 TrainingTarget trainingTarget = hit.collider.GetComponentInParent<TrainingTarget>();
                 if (trainingTarget != null)
-                    trainingTarget.TakeHit(damage);
+                    trainingTarget.TakeHit(shotDamage);
 
                 SoloEnemy soloEnemy = hit.collider.GetComponentInParent<SoloEnemy>();
                 if (soloEnemy != null)
-                    soloEnemy.TakeHit(damage);
+                    soloEnemy.TakeHit(shotDamage);
 
                 PlayEffect(impactEffectPrefab, hit.point, Quaternion.LookRotation(hit.normal));
                 if (impactSound != null && audioSource != null)
@@ -80,6 +84,11 @@ namespace Sprigen
                 laserLine.positionCount = 2;
                 laserLine.SetPosition(0, origin);
                 laserLine.SetPosition(1, endPoint);
+                if (weaponSystem != null && weaponSystem.Current != null)
+                {
+                    laserLine.startColor = weaponSystem.Current.laserColor;
+                    laserLine.endColor = weaponSystem.Current.laserColor;
+                }
                 laserLine.enabled = true;
                 beamTimer = beamDuration;
             }
