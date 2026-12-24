@@ -68,7 +68,7 @@ namespace Sprigen
             if (IsServer)
                 health.Value = Mathf.Max(1, startingHealth);
 
-            health.OnValueChanged += OnHealthChanged;
+            selectedSkin.OnValueChanged += OnSkinChanged;\n            health.OnValueChanged += OnHealthChanged;
             score.OnValueChanged += OnScoreChanged;
             arenaLocalPosition.OnValueChanged += OnPoseChanged;
             RefreshCombatHud();
@@ -91,10 +91,33 @@ namespace Sprigen
 
         public override void OnNetworkDespawn()
         {
-            health.OnValueChanged -= OnHealthChanged;
+            selectedSkin.OnValueChanged -= OnSkinChanged;\n            health.OnValueChanged -= OnHealthChanged;
             score.OnValueChanged -= OnScoreChanged;
             arenaLocalPosition.OnValueChanged -= OnPoseChanged;
             arenaLocalYaw.OnValueChanged -= OnYawChanged;
+        }
+
+
+        [ServerRpc]
+        private void RequestSkinServerRpc(int skinIndex)
+        {
+            int count = skinVisuals == null ? 0 : skinVisuals.Length;
+            if (count <= 0) return;
+            selectedSkin.Value = Mathf.Clamp(skinIndex, 0, count - 1);
+        }
+
+        private void OnSkinChanged(int previous, int current) => ApplySkin(current);
+
+        private void ApplySkin(int index)
+        {
+            if (skinVisuals == null || skinVisuals.Length == 0) return;
+            int safeIndex = Mathf.Clamp(index, 0, skinVisuals.Length - 1);
+            for (int i = 0; i < skinVisuals.Length; i++)
+                if (skinVisuals[i] != null)
+                    skinVisuals[i].SetActive(i == safeIndex);
+            cachedRenderers = visualRoot != null
+                ? visualRoot.GetComponentsInChildren<Renderer>(true) : null;
+            if (IsOwner) SetVisualsVisible(false);
         }
 
         public int CurrentHealth => health.Value;
