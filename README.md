@@ -11,7 +11,8 @@ An Android augmented-reality laser-tag game prototype built with Unity.
 - `GameModeManager.cs` — switches between Training, Solo, and Multiplayer.
 - `ARPlacementController.cs` — detects AR planes and places/repositions the arena.
 - `MainMenuController.cs` — menu navigation and button callbacks.
-- `LaserShooter.cs` — raycast shooting and target/player hit routing.
+- `LaserShooter.cs` — raycast shooting and target/player hit routing using selected weapon stats.
+- `LaserWeaponSystem.cs` — configurable weapon selection, damage, range, cooldown, and laser color.
 - `TrainingTarget.cs` — training target hit handling and score.
 - `SoloEnemy.cs` — basic enemy movement, attacks, health, and defeat handling.
 - `SoloPlayerHealth.cs` — player health HUD, damage flash, healing, and game-over trigger.
@@ -34,7 +35,7 @@ An Android augmented-reality laser-tag game prototype built with Unity.
 7. Add `ARRaycastManager` and `ARPlaneManager` to the XR Origin. Add `ARPlacementController.cs` to a scene object and assign the raycast manager and arena prefab. Ensure an EventSystem exists.
 8. Create a Canvas and EventSystem. Add panels for Main Menu, Mode Selection, Settings, Multiplayer, and Solo Game Over.
 9. Add `GameModeManager.cs` and assign its Training, Solo, and Multiplayer content roots. Add `MainMenuController.cs` and assign the menu panels and manager.
-10. Configure Solo objects and UI as described by the fields in `SoloWaveManager.cs`, `SoloPlayerHealth.cs`, `SoloEnemy.cs`, and `LaserShooter.cs`.
+10. Configure Solo objects and UI as described by the fields in `SoloWaveManager.cs`, `SoloPlayerHealth.cs`, `SoloEnemy.cs`, and `LaserShooter.cs`. Add `LaserWeaponSystem.cs` to the shooting controller object, assign its optional weapon-name Text, and connect Next/Previous weapon buttons to `SelectNext()` and `SelectPrevious()`.
 
 ## Multiplayer setup
 1. Add a scene GameObject with Netcode `NetworkManager` and `UnityTransport`. Configure Unity Transport to use Relay.
@@ -45,12 +46,12 @@ An Android augmented-reality laser-tag game prototype built with Unity.
 6. Optionally add a world-space Canvas to the player prefab with HP Text, Score Text, and a Slider, then assign these fields on `MultiplayerPlayerAvatar.cs`.
 7. Add `MultiplayerSkinSelector.cs` to the pre-match selection panel. Assign preview GameObjects (one per skin), Previous/Next buttons, and an optional name Text. Use the same skin order in the avatar prefab's `skinVisuals` array on every device. The chosen index is saved locally and synchronized by the server when the player avatar spawns.
 8. Both phones must manually place and align their AR arenas to the same physical origin and rotation. The current prototype does not perform automatic shared-world mapping.
-9. Test with two ARCore-supported Android devices. One player hosts and shares the room code; the other joins using that code.
+9. Add `LaserWeaponSystem.cs` to the object containing `LaserShooter.cs`, assign it in the shooter Inspector, and connect weapon selection buttons to `SelectNext()` / `SelectPrevious()`. Edit weapon names, damage, range, cooldown, and beam color in the weapon array. The selected weapon is saved locally on the device.\n10. Test with two ARCore-supported Android devices. One player hosts and shares the room code; the other joins using that code.
 
 ## Multiplayer prototype limitations
 - Hit validation is a starter safeguard: the server checks that the sender has a live avatar, rejects self-damage and excessive distance, and rate-limits hits. It still does not verify the actual camera ray, line of sight, or weapon aim, so it is not cheat-proof.
 - Arena alignment is manual; no cloud anchors or shared spatial mapping are implemented.
-- Player avatars use interpolated remote pose updates and synchronized selectable skin variants; custom 3D skin assets, animation, robust spawn placement, reconnect handling, and full round lifecycle polish remain future work.
+- Weapon selection currently applies locally to firing and uses the selected damage/range/cooldown/color settings; authoritative per-weapon multiplayer validation and network-synchronized weapon display are not yet implemented. Custom 3D skin assets, animation, robust spawn placement, reconnect handling, and full round lifecycle polish remain future work.
 - The room flow depends on Unity Services configuration and package/API compatibility in the chosen Unity Editor version.
 
 ## Android build
