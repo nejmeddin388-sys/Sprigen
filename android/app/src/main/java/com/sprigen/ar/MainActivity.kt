@@ -285,8 +285,8 @@ class MainActivity : Activity(), GLSurfaceView.Renderer, SensorEventListener {
         if (dt > 0f) {
             target.azimuth += target.azimuthSpeed * dt
             target.elevation += target.elevationSpeed * dt
-            if (abs(wrapAngle(target.azimuth - phoneYaw)) > 1.05f) target.azimuthSpeed *= -1f
-            if (abs(target.elevation - phonePitch) > 0.62f) target.elevationSpeed *= -1f
+            if (abs(wrapAngle(target.azimuth - worldCenterYaw)) > 0.62f) target.azimuthSpeed *= -1f
+            if (abs(target.elevation - worldCenterPitch) > 0.42f) target.elevationSpeed *= -1f
         }
         val dx = wrapAngle(target.azimuth - phoneYaw)
         val dy = target.elevation - phonePitch
@@ -412,8 +412,8 @@ class MainActivity : Activity(), GLSurfaceView.Renderer, SensorEventListener {
         targets.forEach { target ->
             target.azimuth += target.azimuthSpeed * droneDt
             target.elevation += target.elevationSpeed * droneDt
-            if (abs(wrapAngle(target.azimuth - phoneYaw)) > 1.05f) target.azimuthSpeed *= -1f
-            if (abs(target.elevation - phonePitch) > 0.62f) target.elevationSpeed *= -1f
+            if (abs(wrapAngle(target.azimuth - worldCenterYaw)) > 0.62f) target.azimuthSpeed *= -1f
+            if (abs(target.elevation - worldCenterPitch) > 0.42f) target.elevationSpeed *= -1f
             val screen = targetScreenPositionNoUpdate(target) ?: return@forEach
             val hover = 0.006f * sin(now / 180000000.0 + target.phase).toFloat()
             drawDrone(screen.first, screen.second + hover, 1f, target.phase, now)
