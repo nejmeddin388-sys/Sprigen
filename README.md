@@ -12,7 +12,8 @@ An Android augmented-reality laser-tag game prototype built with Unity.
 - `ARPlacementController.cs` — detects AR planes and places/repositions the arena.
 - `MainMenuController.cs` — menu navigation and button callbacks.
 - `LaserShooter.cs` — raycast shooting and target/player hit routing using selected weapon stats.
-- `LaserWeaponSystem.cs` — configurable weapon selection, damage, range, cooldown, and laser color.
+- `LaserWeaponSystem.cs` — configurable weapon selection, damage, range, cooldown, laser color, per-weapon magazines, reserve ammo, and reload.
+- `CombatHudController.cs` — live weapon/ammo display, hit counter, hit feedback, and reload button callback.
 - `TrainingTarget.cs` — training target hit handling and score.
 - `SoloEnemy.cs` — basic enemy movement, attacks, health, and defeat handling.
 - `SoloPlayerHealth.cs` — player health HUD, damage flash, healing, and game-over trigger.
@@ -46,12 +47,12 @@ An Android augmented-reality laser-tag game prototype built with Unity.
 6. Optionally add a world-space Canvas to the player prefab with HP Text, Score Text, and a Slider, then assign these fields on `MultiplayerPlayerAvatar.cs`.
 7. Add `MultiplayerSkinSelector.cs` to the pre-match selection panel. Assign preview GameObjects (one per skin), Previous/Next buttons, and an optional name Text. Use the same skin order in the avatar prefab's `skinVisuals` array on every device. The chosen index is saved locally and synchronized by the server when the player avatar spawns.
 8. Both phones must manually place and align their AR arenas to the same physical origin and rotation. The current prototype does not perform automatic shared-world mapping.
-9. Add `LaserWeaponSystem.cs` to the object containing `LaserShooter.cs`, assign it in the shooter Inspector, and connect weapon selection buttons to `SelectNext()` / `SelectPrevious()`. Edit weapon names, damage, range, cooldown, and beam color in the weapon array. The selected weapon is saved locally on the device.\n10. Test with two ARCore-supported Android devices. One player hosts and shares the room code; the other joins using that code.
+9. Add `LaserWeaponSystem.cs` to the object containing `LaserShooter.cs`, assign it in the shooter Inspector, and connect weapon selection buttons to `SelectNext()` / `SelectPrevious()`. Edit weapon names, damage, range, cooldown, magazine size, reserve ammo, and beam color in the weapon array. Add `CombatHudController.cs` to a Canvas object and assign the weapon system, shooter, and optional Text fields. Connect the Reload button to `CombatHudController.Reload()`. The selected weapon is saved locally on the device. Ammo is tracked locally per weapon for the current play session.\n10. Test with two ARCore-supported Android devices. One player hosts and shares the room code; the other joins using that code.
 
 ## Multiplayer prototype limitations
 - Hit validation is a starter safeguard: the server checks that the sender has a live avatar, rejects self-damage and excessive distance, and rate-limits hits. It still does not verify the actual camera ray, line of sight, or weapon aim, so it is not cheat-proof.
 - Arena alignment is manual; no cloud anchors or shared spatial mapping are implemented.
-- Weapon selection currently applies locally to firing and uses the selected damage/range/cooldown/color settings; authoritative per-weapon multiplayer validation and network-synchronized weapon display are not yet implemented. Custom 3D skin assets, animation, robust spawn placement, reconnect handling, and full round lifecycle polish remain future work.
+- Weapon selection and ammunition currently apply locally on each device; ammo is not yet synchronized or validated by the multiplayer server. The HUD hit counter records local raycast hits, not confirmed server-side damage. Custom 3D skin assets, animation, robust spawn placement, reconnect handling, and full round lifecycle polish remain future work.
 - The room flow depends on Unity Services configuration and package/API compatibility in the chosen Unity Editor version.
 
 ## Android build
