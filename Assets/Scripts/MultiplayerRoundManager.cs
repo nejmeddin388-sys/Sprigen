@@ -40,7 +40,7 @@ namespace Sprigen
 
         public override void OnNetworkSpawn()
         {
-            roundKillsToWin.OnValueChanged += OnRoundStateChanged;
+            roundKillsToWin.OnValueChanged += OnKillsChanged;
             winnerClientId.OnValueChanged += OnWinnerChanged;
             roundFinished.OnValueChanged += OnRoundStateChanged;
 
@@ -55,7 +55,7 @@ namespace Sprigen
 
         public override void OnNetworkDespawn()
         {
-            roundKillsToWin.OnValueChanged -= OnRoundStateChanged;
+            roundKillsToWin.OnValueChanged -= OnKillsChanged;
             winnerClientId.OnValueChanged -= OnWinnerChanged;
             roundFinished.OnValueChanged -= OnRoundStateChanged;
             if (Instance == this) Instance = null;
@@ -132,6 +132,7 @@ namespace Sprigen
             RefreshHud();
         }
 
+        private void OnKillsChanged(int previous, int current) => RefreshHud();
         private void OnRoundStateChanged(bool previous, bool current) => RefreshHud();
         private void OnWinnerChanged(ulong previous, ulong current) => RefreshHud();
 
