@@ -508,44 +508,77 @@ class MainActivity : Activity(), GLSurfaceView.Renderer, SensorEventListener {
         GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP,0,4)
     }
 
-    // Draw a recognizable quadcopter drone: four rotors, arms, central body and status lights.
+    // Futuristic interceptor drone with layered armor, four illuminated rotor pods and a front sensor.
     private fun drawDrone(cx: Float, cy: Float, scale: Float, phase: Float, now: Long) {
-        val arm = 0.075f * scale
-        val rotor = 0.027f * scale
-        val spin = (now / 65000000.0 + phase).toFloat()
-        val points = arrayOf(
+        val s = scale * 1.18f
+        val arm = 0.090f * s
+        val rotor = 0.032f * s
+        val spin = (now / 52000000.0 + phase).toFloat()
+        val pods = arrayOf(
             Pair(cx - arm, cy + arm * 0.72f),
             Pair(cx + arm, cy + arm * 0.72f),
             Pair(cx - arm, cy - arm * 0.72f),
             Pair(cx + arm, cy - arm * 0.72f)
         )
-        // Four arms connect the central chassis to the motor pods.
-        points.forEach { p ->
-            drawLines(floatArrayOf(cx, cy, p.first, p.second), GLES20.GL_LINES, 0.10f, 0.88f, 1f, 1f, 5f)
+
+        // Soft underbody shadow gives the drone separation from the camera image.
+        drawRing(cx, cy - 0.010f * s, 0.080f * s, 0.00f, 0.02f, 0.04f, 0.55f, 7f)
+        // Reinforced carbon arms: dark structure first, then narrow cyan edge highlights.
+        pods.forEach { p ->
+            drawLines(floatArrayOf(cx, cy, p.first, p.second), GLES20.GL_LINES, 0.025f, 0.07f, 0.12f, 1f, 8f)
+            drawLines(floatArrayOf(cx, cy, p.first, p.second), GLES20.GL_LINES, 0.05f, 0.82f, 1f, 1f, 2f)
         }
-        // Motor pods and spinning propeller blades.
-        points.forEachIndexed { i, p ->
-            drawRing(p.first, p.second, rotor, 0.05f, 0.95f, 1f, 1f, 3f)
-            val a = spin + i * 0.7f
-            val dx = cos(a.toDouble()).toFloat() * rotor * 0.82f
-            val dy = sin(a.toDouble()).toFloat() * rotor * 0.82f
-            drawLines(floatArrayOf(p.first - dx, p.second - dy, p.first + dx, p.second + dy),
-                GLES20.GL_LINES, 1f, 0.82f, 0.18f, 1f, 3f)
+
+        // Four armored motor housings and animated twin-blade rotors.
+        pods.forEachIndexed { i, p ->
+            drawRing(p.first, p.second, rotor * 1.28f, 0.015f, 0.08f, 0.13f, 1f, 6f)
+            drawRing(p.first, p.second, rotor, 0.10f, 0.88f, 1f, 1f, 2.5f)
+            val a = spin + i * 0.72f
+            val dx = cos(a.toDouble()).toFloat() * rotor * 1.48f
+            val dy = sin(a.toDouble()).toFloat() * rotor * 1.48f
+            val px = cos((a + Math.PI / 2.0)).toFloat() * rotor * 0.30f
+            val py = sin((a + Math.PI / 2.0)).toFloat() * rotor * 0.30f
+            drawLines(floatArrayOf(p.first - dx - px, p.second - dy - py,
+                p.first + dx + px, p.second + dy + py), GLES20.GL_LINES, 0.75f, 0.96f, 1f, 0.95f, 3f)
+            drawRing(p.first, p.second, rotor * 0.22f, 1f, 0.68f, 0.16f, 1f, 2f)
         }
-        // Solid diamond-shaped center housing.
-        drawLines(floatArrayOf(cx, cy + 0.034f * scale,
-            cx + 0.043f * scale, cy,
-            cx, cy - 0.034f * scale,
-            cx - 0.043f * scale, cy),
-            GLES20.GL_TRIANGLE_FAN, 0.04f, 0.30f, 0.48f, 1f, 1f)
-        drawLines(floatArrayOf(cx, cy + 0.034f * scale,
-            cx + 0.043f * scale, cy,
-            cx, cy - 0.034f * scale,
-            cx - 0.043f * scale, cy,
-            cx, cy + 0.034f * scale),
-            GLES20.GL_LINE_LOOP, 0.35f, 0.96f, 1f, 1f, 2.5f)
-        // Front camera / headlight.
-        drawRing(cx, cy + 0.012f * scale, 0.009f * scale, 1f, 0.92f, 0.28f, 1f, 3f)
+
+        // Angular armored fuselage, with a dark shell and a raised metallic center panel.
+        drawLines(floatArrayOf(
+            cx - 0.052f*s, cy + 0.010f*s,
+            cx - 0.026f*s, cy + 0.043f*s,
+            cx + 0.026f*s, cy + 0.043f*s,
+            cx + 0.052f*s, cy + 0.010f*s,
+            cx + 0.043f*s, cy - 0.034f*s,
+            cx, cy - 0.050f*s,
+            cx - 0.043f*s, cy - 0.034f*s
+        ), GLES20.GL_TRIANGLE_FAN, 0.018f, 0.09f, 0.15f, 1f, 1f)
+        drawLines(floatArrayOf(
+            cx - 0.034f*s, cy + 0.012f*s,
+            cx - 0.018f*s, cy + 0.031f*s,
+            cx + 0.018f*s, cy + 0.031f*s,
+            cx + 0.034f*s, cy + 0.012f*s,
+            cx + 0.026f*s, cy - 0.020f*s,
+            cx, cy - 0.034f*s,
+            cx - 0.026f*s, cy - 0.020f*s
+        ), GLES20.GL_TRIANGLE_FAN, 0.04f, 0.30f, 0.43f, 1f, 1f)
+        drawLines(floatArrayOf(
+            cx - 0.052f*s, cy + 0.010f*s,
+            cx - 0.026f*s, cy + 0.043f*s,
+            cx + 0.026f*s, cy + 0.043f*s,
+            cx + 0.052f*s, cy + 0.010f*s,
+            cx + 0.043f*s, cy - 0.034f*s,
+            cx, cy - 0.050f*s,
+            cx - 0.043f*s, cy - 0.034f*s
+        ), GLES20.GL_LINE_LOOP, 0.20f, 0.94f, 1f, 1f, 2.5f)
+
+        // Front-facing optical module, twin navigation lights and rear exhaust detail.
+        drawRing(cx, cy + 0.025f*s, 0.014f*s, 0.02f, 0.04f, 0.07f, 1f, 4f)
+        drawRing(cx, cy + 0.025f*s, 0.008f*s, 1f, 0.90f, 0.30f, 1f, 3f)
+        drawRing(cx - 0.034f*s, cy - 0.012f*s, 0.006f*s, 1f, 0.12f, 0.20f, 1f, 3f)
+        drawRing(cx + 0.034f*s, cy - 0.012f*s, 0.006f*s, 0.10f, 1f, 0.62f, 1f, 3f)
+        drawLines(floatArrayOf(cx - 0.014f*s, cy - 0.039f*s, cx + 0.014f*s, cy - 0.039f*s),
+            GLES20.GL_LINES, 0.08f, 0.72f, 1f, 1f, 3f)
     }
 
     private fun drawRing(cx: Float, cy: Float, radius: Float, r: Float, g: Float, b: Float, a: Float, width: Float) {
