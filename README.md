@@ -56,3 +56,8 @@ An Android augmented-reality laser-tag game prototype built with Unity.
 2. Set the package identifier and Android player settings.
 3. Verify ARCore support and permissions on the target device.
 4. Build an APK from Unity and test on real hardware.
+
+
+### Multiplayer hit validation
+
+The server now applies basic checks before accepting avatar damage: the sender must be a connected player with a live avatar, self-damage is rejected, hits beyond the configured maximum distance are rejected, and each attacker is rate-limited by a minimum hit interval. Tune `maximumHitDistance` and `minimumHitInterval` on the player avatar prefab in the Unity Inspector. This is only a starter safeguard: the server does not yet verify the actual camera ray, line of sight, or weapon aim, so it is not cheat-proof.
