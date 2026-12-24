@@ -8,6 +8,7 @@ namespace Sprigen
     /// Server-owned round state: tracks player eliminations, respawns and the match winner.
     /// Add to the same scene as NetworkManager and MultiplayerPlayerSpawner.
     /// </summary>
+    [RequireComponent(typeof(NetworkObject))]
     public class MultiplayerRoundManager : NetworkBehaviour
     {
         [Header("Round rules")]
